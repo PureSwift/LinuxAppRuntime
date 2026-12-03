@@ -7,12 +7,14 @@ import LinuxHost
 
 /// The `Device` contract on Linux (`Plan.md` §10): identity from
 /// `/etc/machine-info`, DMI and the device tree, the kernel's version,
-/// power from `power_supply` and `platform_profile`, and the thermal state
-/// from the thermal zones' trip points. Main loop only.
+/// power from `power_supply`, low power mode from power-profiles-daemon or
+/// else `platform_profile`, and the thermal state from the thermal zones'
+/// trip points. Main loop only.
 ///
 /// Changes are found by looking again every few seconds while the app has a
 /// delegate: battery level and state while battery monitoring is on, and
-/// low power and thermal state always, as on other hosts.
+/// low power and thermal state always, as on other hosts. A new
+/// power-profiles-daemon profile is told at once.
 ///
 /// Orientation and proximity are iio-sensor-proxy's, on the system bus:
 /// its accelerometer's orientation and its proximity sensor, claimed while
@@ -25,6 +27,9 @@ public final class LinuxDevice: Device {
 
     /// iio-sensor-proxy; replaceable for tests.
     nonisolated(unsafe) static var sensorProxy: any SensorProxyBus = SystemSensorProxy()
+
+    /// power-profiles-daemon; replaceable for tests.
+    nonisolated(unsafe) static var powerProfiles: any PowerProfilesBus = SystemPowerProfiles()
 
     /// How often changes are looked for.
     nonisolated(unsafe) static var interval: Int64 = 5_000_000_000
@@ -52,6 +57,13 @@ public final class LinuxDevice: Device {
     /// The proxy's `PropertiesChanged`, while either is enabled.
     private var changes: BusSubscription?
 
+    /// Whether power-profiles-daemon's profile is its power saver; `nil`
+    /// until it says, or without it.
+    private var powerSaver: Bool?
+
+    /// Its `ActiveProfile` changes, while there's a device.
+    private var profileChanges: BusSubscription?
+
     init() { }
 
     public static func current() -> LinuxDevice {
@@ -60,6 +72,7 @@ public final class LinuxDevice: Device {
         }
         let device = LinuxDevice()
         instance = device
+        device.watchPowerProfile()
         return device
     }
 
@@ -70,6 +83,9 @@ public final class LinuxDevice: Device {
         }
         if let changes = instance?.changes {
             sensorProxy.unsubscribe(changes)
+        }
+        if let profileChanges = instance?.profileChanges {
+            powerProfiles.unsubscribe(profileChanges)
         }
         instance = nil
     }
@@ -160,8 +176,10 @@ public final class LinuxDevice: Device {
         (batteryMonitoring ? Self.system.batteryState : .unknown).rawValue
     }
 
+    /// power-profiles-daemon's power saver, once it has said; until then,
+    /// or without it, the firmware's profile. Never waits.
     public func isLowPowerModeEnabled() -> Bool {
-        Self.system.isLowPowerModeEnabled
+        powerSaver ?? Self.system.isLowPowerModeEnabled
     }
 
     public func thermalState() -> Int32 {
@@ -177,14 +195,14 @@ public final class LinuxDevice: Device {
         orientationUpdates = enabled
         if enabled {
             subscribe()
-            claim(has: "HasAccelerometer", "ClaimAccelerometer", wanted: { $0.orientationUpdates }) { device, properties in
+            claim(.accelerometer, wanted: { $0.orientationUpdates }) { device, properties in
                 device.accelerometerClaimed = true
                 device.orient(properties["AccelerometerOrientation"]?.text)
             }
         } else {
             if accelerometerClaimed {
                 accelerometerClaimed = false
-                release("ReleaseAccelerometer")
+                release(.accelerometer)
             }
             currentOrientation = .unknown
             unsubscribeIfIdle()
@@ -203,7 +221,7 @@ public final class LinuxDevice: Device {
         if enabled {
             proximityMonitoring = true
             subscribe()
-            claim(has: "HasProximity", "ClaimProximity", wanted: { $0.proximityMonitoring }, missing: { device in
+            claim(.proximity, wanted: { $0.proximityMonitoring }, missing: { device in
                 device.proximityMonitoring = false
                 device.unsubscribeIfIdle()
             }) { device, properties in
@@ -214,7 +232,7 @@ public final class LinuxDevice: Device {
             proximityMonitoring = false
             if proximityClaimed {
                 proximityClaimed = false
-                release("ReleaseProximity")
+                release(.proximity)
             }
             near = false
             unsubscribeIfIdle()
@@ -234,27 +252,27 @@ public final class LinuxDevice: Device {
     /// Claims a sensor the proxy has, while it's still `wanted`, and hands
     /// over the properties once it's claimed; `missing` hears if there's no
     /// such sensor, or no proxy.
-    private func claim(has: String, _ method: String, wanted: @escaping (LinuxDevice) -> Bool,
+    private func claim(_ sensor: IIOSensorProxy.Sensor, wanted: @escaping (LinuxDevice) -> Bool,
                        missing: @escaping (LinuxDevice) -> Void = { _ in },
                        claimed: @escaping (LinuxDevice, [String: DBusMessageArgument]) -> Void) {
         let proxy = Self.sensorProxy
         proxy.properties { [weak self] result in
             guard let self, wanted(self) else { return }
-            guard case .success(let properties) = result, properties[has]?.flag == true else {
+            guard case .success(let properties) = result, properties[sensor.has]?.flag == true else {
                 if case .failure(let error) = result, !error.isServiceMissing {
                     HostLog.error("device: iio-sensor-proxy: \(error)")
                 }
                 missing(self)
                 return
             }
-            proxy.call(method) { [weak self] result in
+            proxy.claim(sensor) { [weak self] result in
                 guard let self else { return }
                 if case .failure(let error) = result {
-                    HostLog.error("device: iio-sensor-proxy: \(method): \(error)")
+                    HostLog.error("device: iio-sensor-proxy: Claim\(sensor.name): \(error)")
                     return
                 }
                 guard wanted(self) else {
-                    self.release(method.replacingOccurrences(of: "Claim", with: "Release"))
+                    self.release(sensor)
                     return
                 }
                 // What it reads now it's claimed.
@@ -266,10 +284,10 @@ public final class LinuxDevice: Device {
         }
     }
 
-    private func release(_ method: String) {
-        Self.sensorProxy.call(method) { result in
+    private func release(_ sensor: IIOSensorProxy.Sensor) {
+        Self.sensorProxy.release(sensor) { result in
             if case .failure(let error) = result {
-                HostLog.error("device: iio-sensor-proxy: \(method): \(error)")
+                HostLog.error("device: iio-sensor-proxy: Release\(sensor.name): \(error)")
             }
         }
     }
@@ -294,7 +312,7 @@ public final class LinuxDevice: Device {
     }
 
     private func orient(_ name: String?) {
-        let orientation = SensorProxy.orientation(name ?? "")
+        let orientation = IIOSensorProxy.orientation(name ?? "")
         guard orientation != currentOrientation else { return }
         currentOrientation = orientation
         delegate?.didChangeOrientation(self, orientation: orientation.rawValue)
@@ -304,6 +322,32 @@ public final class LinuxDevice: Device {
         guard near != self.near else { return }
         self.near = near
         delegate?.didChangeProximityState(self, near: near)
+    }
+
+    // MARK: power-profiles-daemon
+
+    /// Asks for the active profile, and hears of each new one; the
+    /// delegate hears of a change to low power mode at once.
+    private func watchPowerProfile() {
+        let profiles = Self.powerProfiles
+        profileChanges = profiles.subscribeToActiveProfile { [weak self] profile in
+            self?.profile(profile)
+        }
+        profiles.activeProfile { [weak self] result in
+            switch result {
+            case .success(let profile):
+                self?.profile(profile)
+            case .failure(let error):
+                if !error.isServiceMissing {
+                    HostLog.error("device: power-profiles-daemon: \(error)")
+                }
+            }
+        }
+    }
+
+    private func profile(_ profile: String) {
+        powerSaver = profile == PowerProfilesDaemon.powerSaver
+        update()
     }
 
     // MARK: Changes
@@ -327,7 +371,7 @@ public final class LinuxDevice: Device {
         guard let delegate else { return }
         let system = Self.system
         let now = (level: batteryLevel(), state: BatteryState(rawValue: batteryState()) ?? .unknown,
-                   lowPower: system.isLowPowerModeEnabled, thermal: system.thermalState)
+                   lowPower: isLowPowerModeEnabled(), thermal: system.thermalState)
         let previous = last
         last = now
         guard let previous else { return }
