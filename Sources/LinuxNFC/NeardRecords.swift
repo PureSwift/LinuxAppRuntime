@@ -19,7 +19,7 @@ enum NeardRecords {
         let prefix = tag + "/record"
         let found = objects.compactMap { path, interfaces -> (Int, [String: DBusMessageArgument])? in
             guard path.hasPrefix(prefix), let index = Int(path.dropFirst(prefix.count)),
-                  let properties = interfaces[Neard.record] else {
+                  let properties = interfaces[NeardNames.record] else {
                 return nil
             }
             return (index, properties)
