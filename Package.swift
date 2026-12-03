@@ -238,11 +238,11 @@ let package = Package(
 
         // MARK: - NFC
 
-        // neard on the system bus.
+        // neard on the system bus, through DBus's generated client.
         .target(
             name: "LinuxNFC",
             dependencies: ["LinuxHost", "LinuxDBus", runtime("DynamicNFC"), runtime("DynamicRuntime"), runtime("RuntimeNative"),
-                           .product(name: "DBus", package: "DBus")],
+                           .product(name: "DBus", package: "DBus"), .product(name: "Neard", package: "DBus")],
             swiftSettings: host
         ),
 
