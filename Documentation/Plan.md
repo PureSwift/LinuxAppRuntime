@@ -663,7 +663,9 @@ kernel's NFC adapters: the reader role, reading and writing NDEF. neard
 publishes its adapters (`/org/neard/nfc0`), the tags in their field
 (`…/tag0`) and each tag's records (`…/tag0/record0`) through
 `org.freedesktop.DBus.ObjectManager` at `/`. `NeardBus` abstracts the
-connection, so the contract is tested with a fake neard. What follows is
+connection, so the contract is tested with a fake neard; on the system bus
+it's PureSwift/DBus's generated `Neard` client, and its signals are match
+rules on LinuxDBus's bus. What follows is
 from neard's source, not its documentation, which differs in places (the
 ISO 15693 protocol is `ISO-15693`, and there's no `TagFound` signal).
 
