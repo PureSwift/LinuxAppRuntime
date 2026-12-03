@@ -1,5 +1,6 @@
 # Linux environment for building and testing the host: Swift 6.4.2 on
 # Debian 13, SDL3, Cairo, FreeType, fontconfig and Wayland for Cacao, a font,
+# HarfBuzz for fonts,
 # Mesa's EGL and GLES 2.0 for GL surfaces (llvmpipe without a GPU), WPE WebKit
 # and its FreeDesktop.org backend for web views and GStreamer for media, which
 # the host loads at run time, Python for AppRuntime's scripts, and WABT for its
@@ -11,7 +12,7 @@ FROM swift:6.4.2-trixie
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-        cmake ninja-build git libfontconfig-dev fonts-dejavu-core \
+        cmake ninja-build git libfontconfig-dev libharfbuzz-dev fonts-dejavu-core \
         libcairo2-dev libfreetype-dev libwayland-dev wayland-protocols \
         libegl1 libegl-mesa0 libgles-dev libgl1-mesa-dri \
         libwpewebkit-2.0-1 libwpebackend-fdo-1.0-1 libwayland-server0 \
