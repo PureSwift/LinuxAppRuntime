@@ -27,7 +27,16 @@ final class FakeSensorProxy: SensorProxyBus {
 
     var subscribers: Int { handlers.count }
 
-    func call(_ method: String, reply: @escaping (Result<Void, BusError>) -> Void) {
+    func claim(_ sensor: IIOSensorProxy.Sensor, reply: @escaping (Result<Void, BusError>) -> Void) {
+        call("Claim" + sensor.name, reply: reply)
+    }
+
+    func release(_ sensor: IIOSensorProxy.Sensor, reply: @escaping (Result<Void, BusError>) -> Void) {
+        call("Release" + sensor.name, reply: reply)
+    }
+
+    /// Records the method by its D-Bus name.
+    private func call(_ method: String, reply: @escaping (Result<Void, BusError>) -> Void) {
         calls.append(method)
         let answer: Result<Void, BusError> = error.map { .failure($0) } ?? .success(())
         MainLoop.shared.post { reply(answer) }
@@ -77,12 +86,12 @@ extension LinuxDeviceTests {
     }
 
     @Test func orientationNames() {
-        #expect(SensorProxy.orientation("normal") == .portrait)
-        #expect(SensorProxy.orientation("bottom-up") == .portraitUpsideDown)
+        #expect(IIOSensorProxy.orientation("normal") == .portrait)
+        #expect(IIOSensorProxy.orientation("bottom-up") == .portraitUpsideDown)
         // The left edge up has the top to the right.
-        #expect(SensorProxy.orientation("left-up") == .landscapeRight)
-        #expect(SensorProxy.orientation("right-up") == .landscapeLeft)
-        #expect(SensorProxy.orientation("undefined") == .unknown)
+        #expect(IIOSensorProxy.orientation("left-up") == .landscapeRight)
+        #expect(IIOSensorProxy.orientation("right-up") == .landscapeLeft)
+        #expect(IIOSensorProxy.orientation("undefined") == .unknown)
     }
 
     @Test func orientationComesFromTheProxysAccelerometer() {
