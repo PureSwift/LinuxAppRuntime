@@ -93,8 +93,9 @@ let package = Package(
         cacao,
         webKit,
         // D-Bus, in Swift without libdbus, which Bluetooth talks to BlueZ
-        // over, and Location to GeoClue; it has no releases.
-        .package(url: "https://github.com/PureSwift/DBus.git", revision: "d34567d64bb553a35e5b263f344c6963a5170ca3"),
+        // over, and Location to GeoClue. 0.3.1 is the release Cacao needs,
+        // with the StatusNotifier service.
+        .package(url: "https://github.com/PureSwift/DBus.git", from: "0.3.1"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // SHA-256, for bundles' CodeResources.
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0"),
