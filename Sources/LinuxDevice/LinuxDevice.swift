@@ -195,15 +195,18 @@ public final class LinuxDevice: Device {
         currentOrientation.rawValue
     }
 
-    /// Asks the proxy whether there's a proximity sensor, waiting for the
-    /// answer, and claims it if there is; it stays off if not.
+    /// Claims the proxy's proximity sensor, if it has one. It's on until
+    /// the proxy says there's no sensor, then off again: the main loop
+    /// never waits for the proxy.
     public func setProximityMonitoringEnabled(_ enabled: Bool) {
         guard enabled != proximityMonitoring else { return }
         if enabled {
-            guard (try? Self.sensorProxy.propertyAndWait("HasProximity").get())?.flag == true else { return }
             proximityMonitoring = true
             subscribe()
-            claim(has: "HasProximity", "ClaimProximity", wanted: { $0.proximityMonitoring }) { device, properties in
+            claim(has: "HasProximity", "ClaimProximity", wanted: { $0.proximityMonitoring }, missing: { device in
+                device.proximityMonitoring = false
+                device.unsubscribeIfIdle()
+            }) { device, properties in
                 device.proximityClaimed = true
                 device.approach(properties["ProximityNear"]?.flag ?? false)
             }
@@ -229,8 +232,10 @@ public final class LinuxDevice: Device {
     // MARK: iio-sensor-proxy
 
     /// Claims a sensor the proxy has, while it's still `wanted`, and hands
-    /// over the properties once it's claimed.
+    /// over the properties once it's claimed; `missing` hears if there's no
+    /// such sensor, or no proxy.
     private func claim(has: String, _ method: String, wanted: @escaping (LinuxDevice) -> Bool,
+                       missing: @escaping (LinuxDevice) -> Void = { _ in },
                        claimed: @escaping (LinuxDevice, [String: DBusMessageArgument]) -> Void) {
         let proxy = Self.sensorProxy
         proxy.properties { [weak self] result in
@@ -239,6 +244,7 @@ public final class LinuxDevice: Device {
                 if case .failure(let error) = result, !error.isServiceMissing {
                     HostLog.error("device: iio-sensor-proxy: \(error)")
                 }
+                missing(self)
                 return
             }
             proxy.call(method) { [weak self] result in
