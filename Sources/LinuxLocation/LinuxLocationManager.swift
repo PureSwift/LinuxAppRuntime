@@ -78,10 +78,12 @@ public final class LinuxLocationManager: LocationManager {
         LocationAccuracyAuthorization.full.rawValue
     }
 
-    /// Asks GeoClue for its `AvailableAccuracyLevel`, waiting up to two
-    /// seconds: GeoClue starts when it's first asked.
-    public static func isLocationServicesEnabled() -> Bool {
-        LocationAuthority.servicesEnabled(bus)
+    /// Asks GeoClue for its `AvailableAccuracyLevel`, answering once it
+    /// has: GeoClue starts when it's first asked, which can take a while.
+    public static func isLocationServicesEnabled(_ callback: any LocationServicesCallback) {
+        LocationAuthority.shared.checkServices(bus) { enabled in
+            callback.didGetServicesEnabled(enabled)
+        }
     }
 
     public static func isHeadingAvailable() -> Bool {
@@ -232,7 +234,7 @@ public final class LinuxLocationManager: LocationManager {
 
     private func locationUpdated(_ path: String) {
         guard updating || oneShot else { return }
-        client.bus.properties(path, GeoClue.location) { [weak self] result in
+        client.bus.location(path) { [weak self] result in
             guard let self, self.updating || self.oneShot else { return }
             switch result {
             case .success(let properties):
@@ -350,6 +352,14 @@ final class LocationAuthority {
     /// A request found GeoClue missing or the desktop's switch off.
     private(set) var servicesOff = false
 
+    /// Whether GeoClue answered with an accuracy above none when last
+    /// asked, or let a client start since; `nil` before either.
+    private(set) var servicesEnabled: Bool?
+
+    /// Waiting for `checkServices`'s question, which is asked once at a
+    /// time.
+    private var servicesWaiting: [(Bool) -> Void] = []
+
     /// The answer, or `denied` while a request found location off.
     var status: LocationAuthorization {
         answer == .notDetermined && servicesOff ? .denied : answer
@@ -375,11 +385,15 @@ final class LocationAuthority {
             self.answer = answer
             servicesOff = false
         }
+        if answer != .denied {
+            servicesEnabled = true
+        }
     }
 
     /// A request found location off: `denied` until GeoClue answers.
     func servicesUnavailable() {
         change { servicesOff = true }
+        servicesEnabled = false
     }
 
     private func change(_ body: () -> Void) {
@@ -414,14 +428,27 @@ final class LocationAuthority {
         }
     }
 
-    /// Whether GeoClue answers with an accuracy above none.
-    static func servicesEnabled(_ bus: any GeoClueBus) -> Bool {
-        switch bus.propertyAndWait(GeoClue.managerPath, GeoClue.manager, "AvailableAccuracyLevel") {
-        case .success(let level):
-            return (level.int64Value ?? 0) > 0
-        case .failure(let error):
-            HostLog.debug("location: GeoClue isn't available: \(error)")
-            return false
+    /// Asks GeoClue whether it has an accuracy above none, and keeps the
+    /// answer in `servicesEnabled`. On the main loop, once GeoClue answers.
+    func checkServices(_ bus: any GeoClueBus, _ completion: @escaping (Bool) -> Void = { _ in }) {
+        servicesWaiting.append(completion)
+        guard servicesWaiting.count == 1 else { return }
+        bus.availableAccuracy { [weak self] result in
+            let enabled: Bool
+            switch result {
+            case .success(let level):
+                enabled = level > GeoClue.Accuracy.none.rawValue
+            case .failure(let error):
+                HostLog.debug("location: GeoClue isn't available: \(error)")
+                enabled = false
+            }
+            guard let self else { return }
+            servicesEnabled = enabled
+            let waiting = servicesWaiting
+            servicesWaiting = []
+            for completion in waiting {
+                completion(enabled)
+            }
         }
     }
 }
