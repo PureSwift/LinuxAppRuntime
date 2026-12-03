@@ -34,6 +34,16 @@ final class LocationLog: LocationManagerDelegate {
     }
 }
 
+/// Records `isLocationServicesEnabled(_:)`'s answers.
+final class ServicesAnswers: LocationServicesCallback {
+
+    var received: [Bool] = []
+
+    func didGetServicesEnabled(_ enabled: Bool) {
+        received.append(enabled)
+    }
+}
+
 /// Records what a module registers.
 final class Registrar: ContractRegistrar {
 
@@ -63,6 +73,16 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
         return geoClue
     }
 
+    /// `isLocationServicesEnabled(_:)`'s answers: none before GeoClue's,
+    /// then exactly one, on the main loop.
+    func servicesEnabled() -> [Bool] {
+        let answers = ServicesAnswers()
+        LinuxLocationManager.isLocationServicesEnabled(answers)
+        #expect(answers.received.isEmpty, "never answered before GeoClue has")
+        MainLoop.shared.drain()
+        return answers.received
+    }
+
     func manager(_ geoClue: FakeGeoClue) -> (LinuxLocationManager, LocationLog) {
         let log = LocationLog()
         let manager = LinuxLocationManager.make(log)
@@ -79,7 +99,7 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
         #expect(geoClue.calls.isEmpty, "no client until one's needed")
         #expect(LinuxLocationManager.authorizationStatus() == LocationAuthorization.notDetermined.rawValue)
         #expect(LinuxLocationManager.accuracyAuthorization() == LocationAccuracyAuthorization.full.rawValue)
-        #expect(LinuxLocationManager.isLocationServicesEnabled())
+        #expect(servicesEnabled() == [true])
         #expect(geoClue.log == ["Get AvailableAccuracyLevel"])
         #expect(!LinuxLocationManager.isHeadingAvailable())
     }
@@ -340,8 +360,10 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
     @Test func withoutGeoClue() {
         let geoClue = self.geoClue()
         geoClue.available = false
-        #expect(!LinuxLocationManager.isLocationServicesEnabled())
-        #expect(LocationPermission().status() == .unavailable)
+        #expect(LocationPermission().status() == .notDetermined, "not waiting for GeoClue")
+        MainLoop.shared.drain()
+        #expect(LocationPermission().status() == .unavailable, "once it has answered")
+        #expect(servicesEnabled() == [false])
         let (manager, log) = self.manager(geoClue)
         manager.startUpdatingLocation()
         MainLoop.shared.drain()
@@ -369,7 +391,7 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
         // GeoClue with no sources has nothing to give.
         geoClue.available = true
         geoClue.availableAccuracy = 0
-        #expect(!LinuxLocationManager.isLocationServicesEnabled())
+        #expect(servicesEnabled() == [false])
     }
 
     @Test func theDesktopsSwitchOff() {
@@ -413,7 +435,7 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
     @Test func moduleRegistersTheContracts() {
         let names = [
             "org.pureswift.location.LocationManager", "org.pureswift.location.LocationManagerDelegate",
-            "org.pureswift.location.Location", "org.pureswift.location.Heading",
+            "org.pureswift.location.ServicesCallback", "org.pureswift.location.Location", "org.pureswift.location.Heading",
         ]
         #expect(LinuxLocation.contracts.map(\.name) == names)
         let registrar = Registrar()
