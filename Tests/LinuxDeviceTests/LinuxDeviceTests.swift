@@ -66,6 +66,12 @@ struct Machine {
 /// Serialized: the device is one object, reading one machine.
 @Suite(.serialized) struct LinuxDeviceTests {
 
+    /// No power-profiles-daemon unless a test plays one: low power mode
+    /// is the firmware's.
+    init() {
+        LinuxDevice.powerProfiles = FakePowerProfiles.missing()
+    }
+
     // MARK: Identity
 
     @Test func aLaptop() throws {
