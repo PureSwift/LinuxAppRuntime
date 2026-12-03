@@ -4,6 +4,7 @@ import LinuxBluetooth
 import LinuxCoreModel
 import LinuxDevice
 import LinuxDocuments
+import LinuxFonts
 import LinuxGraphics
 import LinuxLocation
 import LinuxMedia
@@ -22,11 +23,11 @@ public enum HostContracts {
     /// The modules `linux-app-host` registers (`HostApp.modules`): the
     /// player's contracts, without building the player, Bluetooth,
     /// graphics, web views, files, settings, model stores, formatting, HTTP,
-    /// the device, location, documents, motion, NFC and media.
+    /// the device, location, documents, motion, NFC, media and fonts.
     nonisolated(unsafe) public static let modules: [any HostModule.Type] = [
         PlayerContracts.self, LinuxBluetooth.self, LinuxGraphics.self, LinuxWebKit.self, LinuxFiles.self, LinuxDefaults.self,
         LinuxModelStore.self, HostFormattingModule.self, HostNetworkingModule.self, LinuxDeviceModule.self, LinuxLocation.self,
-        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self,
+        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self, LinuxFonts.self,
     ]
 
     public static var provided: [String: ContractDescriptor] {
