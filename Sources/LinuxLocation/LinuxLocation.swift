@@ -2,8 +2,8 @@ import DynamicLocation
 import DynamicRuntime
 import LinuxHost
 
-/// The Location contracts over GeoClue 2 on the system bus (`Plan.md`
-/// §11). Main loop only.
+/// The Location contracts over GeoClue 2, and iio-sensor-proxy's compass,
+/// on the system bus (`Plan.md` §11). Main loop only.
 public enum LinuxLocation: HostModule {
 
     public static var contracts: [ContractDescriptor] {
@@ -22,6 +22,8 @@ public enum LinuxLocation: HostModule {
         LocationServicesCallbackProxy.registerInterface(in: registrar)
         LocationProxy.register(LinuxLocationFix.self, in: registrar)
         HeadingProxy.register(LinuxHeading.self, in: registrar)
+        // So that `isHeadingAvailable()` knows by the time it's asked.
+        LinuxCompass.shared.check()
     }
 
     public static func permissionProviders() -> [Capability: any PermissionProvider] {
