@@ -65,7 +65,7 @@ public final class LinuxNFCReader: NFCReader {
 
     deinit {
         if Self.polling === self, let adapter {
-            Self.neard.call(adapter, Neard.adapter, "StopPollLoop", [], signature: nil) { _ in }
+            Self.neard.stopPollLoop(adapter) { _ in }
         }
         if let subscription {
             Self.neard.unsubscribe(subscription)
@@ -107,7 +107,7 @@ public final class LinuxNFCReader: NFCReader {
     /// The first adapter that's on, else the first.
     static func adapter(in objects: [String: NeardInterfaces]) -> (path: String, powered: Bool)? {
         let adapters = objects.compactMap { path, interfaces in
-            interfaces[Neard.adapter].map { (path: path, powered: $0["Powered"]?.flag == true) }
+            interfaces[NeardNames.adapter].map { (path: path, powered: $0["Powered"]?.flag == true) }
         }.sorted { $0.path < $1.path }
         return adapters.first { $0.powered } ?? adapters.first
     }
@@ -164,7 +164,7 @@ public final class LinuxNFCReader: NFCReader {
         }
         self.adapter = adapter.path
         Self.polling = self
-        present = Set(objects.keys.filter { isTag($0) && objects[$0]?[Neard.tag] != nil })
+        present = Set(objects.keys.filter { isTag($0) && objects[$0]?[NeardNames.tag] != nil })
         subscription = Self.neard.subscribe { [weak self] event in
             self?.handle(event)
         }
@@ -247,7 +247,7 @@ public final class LinuxNFCReader: NFCReader {
             Self.polling = nil
             if let adapter {
                 // Not polling, after a detection, is an error to ignore.
-                Self.neard.call(adapter, Neard.adapter, "StopPollLoop", [], signature: nil) { _ in }
+                Self.neard.stopPollLoop(adapter) { _ in }
             }
         }
         dropTags()
@@ -267,7 +267,7 @@ public final class LinuxNFCReader: NFCReader {
 
     private func startPolling(_ done: @escaping (NFCError?) -> Void) {
         guard let adapter else { return }
-        Self.neard.call(adapter, Neard.adapter, "StartPollLoop", [.string("Initiator")], signature: "s") { result in
+        Self.neard.startPollLoop(adapter, mode: "Initiator") { result in
             switch result {
             case .success:
                 done(nil)
@@ -282,7 +282,7 @@ public final class LinuxNFCReader: NFCReader {
     private func handle(_ event: NeardEvent) {
         switch event {
         case .added(let path, let interfaces):
-            guard isTag(path), interfaces[Neard.tag] != nil else { return }
+            guard isTag(path), interfaces[NeardNames.tag] != nil else { return }
             present.insert(path)
             guard phase == .active, !paused, !decided.contains(path), waiting[path] == nil else { return }
             waiting[path] = MainLoop.shared.schedule(after: Self.recordsTimeout) { [weak self] in
@@ -303,11 +303,11 @@ public final class LinuxNFCReader: NFCReader {
             guard phase == .active, !paused, !decided.contains(path) else { return }
             detect(path)
         case .removed(let path, let interfaces):
-            if path == adapter, interfaces.contains(Neard.adapter) {
+            if path == adapter, interfaces.contains(NeardNames.adapter) {
                 invalidate(with: .unsupported, message: "The NFC adapter went away.")
                 return
             }
-            guard isTag(path), interfaces.contains(Neard.tag) else { return }
+            guard isTag(path), interfaces.contains(NeardNames.tag) else { return }
             present.remove(path)
             decided.remove(path)
             if let timer = waiting.removeValue(forKey: path) {
@@ -323,7 +323,7 @@ public final class LinuxNFCReader: NFCReader {
                 }
             }
         case .changed(let path, let interface, let changed):
-            if path == adapter, interface == Neard.adapter, changed["Powered"]?.flag == false {
+            if path == adapter, interface == NeardNames.adapter, changed["Powered"]?.flag == false {
                 invalidate(with: .disabled, message: "NFC was turned off.")
             }
         case .closed:
@@ -343,7 +343,7 @@ public final class LinuxNFCReader: NFCReader {
         decided.insert(path)
         Self.neard.objects { [weak self] result in
             guard let self, self.phase == .active, !self.paused,
-                  case .success(let objects) = result, let properties = objects[path]?[Neard.tag] else {
+                  case .success(let objects) = result, let properties = objects[path]?[NeardNames.tag] else {
                 return
             }
             let kind = Self.kind(properties["Protocol"]?.text)
