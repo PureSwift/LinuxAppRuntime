@@ -50,6 +50,18 @@ final class Daemon {
     }
 }
 
+extension Bus {
+
+    /// Calls one of the bus's own methods and runs `loop` until the reply
+    /// is in: what the tests do where a host never waits.
+    func answer(_ loop: MainLoop, _ method: String, _ arguments: [DBusMessageArgument] = []) -> Result<[DBusMessageArgument], BusError> {
+        var result: Result<[DBusMessageArgument], BusError>?
+        call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method, arguments) { result = $0 }
+        run(loop) { result != nil }
+        return result ?? .failure(BusError(name: "org.freedesktop.DBus.Error.NoReply"))
+    }
+}
+
 @Suite struct LinuxDBusTests {
 
     // MARK: Match rules
@@ -143,8 +155,18 @@ final class Daemon {
             return
         }
         #expect(error.isServiceMissing)
-        let waited = bus.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId")
-        #expect((try? waited.get()) == nil, "and again, connecting afresh")
+        #expect((try? bus.answer(loop, "GetId").get()) == nil, "and again, connecting afresh")
+
+        // A generated client's work fails the same way, on the main loop.
+        var performed: Result<Int, BusError>?
+        bus.perform({ _ in 1 }) { performed = $0 }
+        #expect(performed == nil, "never inside the call")
+        run(loop) { performed != nil }
+        guard case .failure(let performError)? = performed else {
+            Issue.record("expected a failure, got \(String(describing: performed))")
+            return
+        }
+        #expect(performError.isServiceMissing)
     }
 
     @Test(.enabled(if: Daemon.executable != nil, "needs dbus-daemon"))
@@ -154,11 +176,24 @@ final class Daemon {
         let bus = Bus(.address(daemon.address), loop: loop)
         let other = Bus(.address(daemon.address), loop: loop)
 
-        // Waiting, without the main loop.
-        let id = try bus.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId").get()
+        let id = try bus.answer(loop, "GetId").get()
         #expect(id.first?.text?.count == 32)
-        let features = bus.propertyAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Features")
-        #expect((try? features.get()) != nil)
+        var features: DBusMessageArgument?
+        bus.property("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Features") { features = try? $0.get() }
+        run(loop) { features != nil }
+
+        // A generated client's call, on the connection, answered on the
+        // main loop.
+        var performed: Result<String, BusError>?
+        bus.perform({ connection in
+            let reply = try await connection.callMethod(
+                destination: DBusBusName(rawValue: "org.freedesktop.DBus")!, path: DBusObjectPath(rawValue: "/org/freedesktop/DBus")!,
+                interface: DBusInterface(rawValue: "org.freedesktop.DBus")!, method: DBusMember(rawValue: "GetId")!, arguments: [])
+            return reply.first?.text ?? ""
+        }) { performed = $0 }
+        #expect(performed == nil, "never inside the call")
+        run(loop) { performed != nil }
+        #expect((try? performed?.get()) == id.first?.text)
 
         // A reply on the main loop.
         var names: [String]?
@@ -192,9 +227,8 @@ final class Daemon {
         var unrelated = 0
         bus.subscribe(MatchRule(member: "PropertiesChanged")) { _ in unrelated += 1 }
         // Requests go in order, so the rule is in place once this answers.
-        _ = bus.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId")
-        let owner = try other.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
-                                          [.string("org.example.LinuxDBusTests"), .uint32(0)]).get()
+        _ = bus.answer(loop, "GetId")
+        let owner = try other.answer(loop, "RequestName", [.string("org.example.LinuxDBusTests"), .uint32(0)]).get()
         #expect(owner.first == .uint32(1), "the primary owner")
         run(loop) { !signals.isEmpty }
         #expect(signals.first?.member == "NameOwnerChanged")
@@ -215,7 +249,7 @@ final class Daemon {
                                 arg0: "org.example.LinuxDBusTests.Again")) { signals.append($0) }
         var disconnected = 0
         bus.subscribe(.disconnected) { _ in disconnected += 1 }
-        _ = try bus.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId").get()
+        _ = try bus.answer(loop, "GetId").get()
 
         // The daemon goes, and another comes at the same address.
         daemon = nil
@@ -225,12 +259,11 @@ final class Daemon {
         defer { withExtendedLifetime(again) { } }
 
         // The next request connects again, and the rule is added again.
-        _ = try bus.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId").get()
+        _ = try bus.answer(loop, "GetId").get()
         run(loop, for: 0.2) { false }
-        _ = bus.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId")
+        _ = bus.answer(loop, "GetId")
         let other = Bus(.address(again.address), loop: loop)
-        _ = try other.callAndWait("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
-                                  [.string("org.example.LinuxDBusTests.Again"), .uint32(0)]).get()
+        _ = try other.answer(loop, "RequestName", [.string("org.example.LinuxDBusTests.Again"), .uint32(0)]).get()
         run(loop) { !signals.isEmpty }
         #expect(signals.first?.body.first?.text == "org.example.LinuxDBusTests.Again")
     }
