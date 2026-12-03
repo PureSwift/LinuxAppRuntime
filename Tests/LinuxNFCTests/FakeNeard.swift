@@ -34,7 +34,7 @@ final class FakeNeard: NeardBus {
 
     /// An adapter, on or off.
     init(powered: Bool = true) {
-        objects[Self.adapter] = [Neard.adapter: ["Powered": .boolean(powered), "Mode": .string("Idle"), "Polling": .boolean(false)]]
+        objects[Self.adapter] = [NeardNames.adapter: ["Powered": .boolean(powered), "Mode": .string("Idle"), "Polling": .boolean(false)]]
     }
 
     var methods: [String] { calls.map(\.method) }
@@ -44,14 +44,21 @@ final class FakeNeard: NeardBus {
         MainLoop.shared.post { reply(answer) }
     }
 
-    func call(
-        _ path: String,
-        _ interface: String,
-        _ method: String,
-        _ arguments: [DBusMessageArgument],
-        signature: String?,
-        reply: @escaping (Result<Void, BusError>) -> Void
-    ) {
+    func startPollLoop(_ adapter: String, mode: String, reply: @escaping (Result<Void, BusError>) -> Void) {
+        call(adapter, "StartPollLoop", [.string(mode)], reply: reply)
+    }
+
+    func stopPollLoop(_ adapter: String, reply: @escaping (Result<Void, BusError>) -> Void) {
+        call(adapter, "StopPollLoop", [], reply: reply)
+    }
+
+    func write(_ tag: String, _ attributes: [String: DBusMessageArgument], reply: @escaping (Result<Void, BusError>) -> Void) {
+        call(tag, "Write", [.vardict(attributes)], reply: reply)
+    }
+
+    /// Records the method by its D-Bus name, with its arguments.
+    private func call(_ path: String, _ method: String, _ arguments: [DBusMessageArgument],
+                      reply: @escaping (Result<Void, BusError>) -> Void) {
         calls.append(Call(path: path, method: method, arguments: arguments))
         let answer: Result<Void, BusError>
         if let error = unavailable ?? errors.removeValue(forKey: method) {
@@ -100,9 +107,9 @@ final class FakeNeard: NeardBus {
             "Type": .string("Type 4A"), "Protocol": .string(name), "ReadOnly": .boolean(readOnly),
             "Adapter": .path(Self.adapter), "Uid": .byteArray(uid),
         ]
-        objects[path] = [Neard.tag: tag]
+        objects[path] = [NeardNames.tag: tag]
         setRecords(records, of: path)
-        emit(.added(path: path, interfaces: [Neard.tag: tag]))
+        emit(.added(path: path, interfaces: [NeardNames.tag: tag]))
         if signalRecords {
             emit(.recordsRead(tag: path))
         }
@@ -114,7 +121,7 @@ final class FakeNeard: NeardBus {
             objects[key] = nil
         }
         for (index, record) in records.enumerated() {
-            objects[path + "/record\(index)"] = [Neard.record: record]
+            objects[path + "/record\(index)"] = [NeardNames.record: record]
         }
     }
 
@@ -123,7 +130,7 @@ final class FakeNeard: NeardBus {
         for key in objects.keys where key.hasPrefix(path) {
             objects[key] = nil
         }
-        emit(.removed(path: path, interfaces: [Neard.tag]))
+        emit(.removed(path: path, interfaces: [NeardNames.tag]))
     }
 }
 
