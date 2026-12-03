@@ -183,10 +183,12 @@ let package = Package(
         // MARK: - Device
 
         // The machine: /etc, DMI, the device tree, and power and heat in
-        // sysfs; orientation and proximity from iio-sensor-proxy.
+        // sysfs; low power from power-profiles-daemon; orientation and
+        // proximity from iio-sensor-proxy.
         .target(
             name: "LinuxDevice",
-            dependencies: ["LinuxHost", "LinuxDBus", runtime("DynamicDevice"), runtime("DynamicRuntime"), .product(name: "DBus", package: "DBus")],
+            dependencies: ["LinuxHost", "LinuxDBus", runtime("DynamicDevice"), runtime("DynamicRuntime"), .product(name: "DBus", package: "DBus"),
+                           .product(name: "SensorProxy", package: "DBus"), .product(name: "PowerProfiles", package: "DBus")],
             swiftSettings: host
         ),
 
