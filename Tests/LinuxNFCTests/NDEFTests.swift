@@ -37,21 +37,21 @@ import Testing
 
     @Test func neardsRecordsAsNDEF() throws {
         let objects: [String: NeardInterfaces] = [
-            "/org/neard/nfc0/tag0": [Neard.tag: [:]],
-            "/org/neard/nfc0/tag0/record10": [Neard.record: ["Type": .string("HandoverSelect")]],
-            "/org/neard/nfc0/tag0/record2": [Neard.record: [
+            "/org/neard/nfc0/tag0": [NeardNames.tag: [:]],
+            "/org/neard/nfc0/tag0/record10": [NeardNames.record: ["Type": .string("HandoverSelect")]],
+            "/org/neard/nfc0/tag0/record2": [NeardNames.record: [
                 "Type": .string("MIME"), "MIME": .string("application/json"), "MIMEPayload": .byteArray(Array("{}".utf8)),
             ]],
-            "/org/neard/nfc0/tag0/record0": [Neard.record: ["Type": .string("URI"), "URI": .string("tel:+15551234")]],
-            "/org/neard/nfc0/tag0/record1": [Neard.record: [
+            "/org/neard/nfc0/tag0/record0": [NeardNames.record: ["Type": .string("URI"), "URI": .string("tel:+15551234")]],
+            "/org/neard/nfc0/tag0/record1": [NeardNames.record: [
                 "Type": .string("Text"), "Language": .string("de"), "Representation": .string("Hallo"),
             ]],
-            "/org/neard/nfc0/tag0/record3": [Neard.record: [
+            "/org/neard/nfc0/tag0/record3": [NeardNames.record: [
                 "Type": .string("SmartPoster"), "URI": .string("https://example.com"), "Representation": .string("Example"),
                 "Language": .string("en"),
             ]],
-            "/org/neard/nfc0/tag0/record4": [Neard.record: ["Type": .string("AAR"), "AAR": .string("com.example.app")]],
-            "/org/neard/nfc0/tag1/record0": [Neard.record: ["Type": .string("URI"), "URI": .string("https://other.example")]],
+            "/org/neard/nfc0/tag0/record4": [NeardNames.record: ["Type": .string("AAR"), "AAR": .string("com.example.app")]],
+            "/org/neard/nfc0/tag1/record0": [NeardNames.record: ["Type": .string("URI"), "URI": .string("https://other.example")]],
         ]
         let records = NeardRecords.records(of: "/org/neard/nfc0/tag0", in: objects)
         #expect(records.count == 5, "in order, the handover left out, and only this tag's")
