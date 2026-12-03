@@ -15,9 +15,6 @@ public protocol SensorProxyBus: AnyObject {
     /// Every property.
     func properties(reply: @escaping (Result<[String: DBusMessageArgument], BusError>) -> Void)
 
-    /// One property, waiting for it: for the contract's synchronous calls.
-    func propertyAndWait(_ name: String) -> Result<DBusMessageArgument, BusError>
-
     /// Calls `handler` with the properties each `PropertiesChanged` signal
     /// changes.
     func subscribeToChanges(_ handler: @escaping ([String: DBusMessageArgument]) -> Void) -> BusSubscription
@@ -64,10 +61,6 @@ public final class SystemSensorProxy: SensorProxyBus {
 
     public func properties(reply: @escaping (Result<[String: DBusMessageArgument], BusError>) -> Void) {
         bus.properties(SensorProxy.service, SensorProxy.path, SensorProxy.interface, reply: reply)
-    }
-
-    public func propertyAndWait(_ name: String) -> Result<DBusMessageArgument, BusError> {
-        bus.propertyAndWait(SensorProxy.service, SensorProxy.path, SensorProxy.interface, name)
     }
 
     public func subscribeToChanges(_ handler: @escaping ([String: DBusMessageArgument]) -> Void) -> BusSubscription {

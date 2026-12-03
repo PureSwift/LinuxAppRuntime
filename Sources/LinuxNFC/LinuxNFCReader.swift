@@ -82,18 +82,25 @@ public final class LinuxNFCReader: NFCReader {
     // MARK: Availability
 
     /// No neard, or no adapter: `unsupported`; adapters all off: `disabled`.
-    public static func availability() -> Int32 {
-        switch neard.objectsAndWait() {
+    /// Answered once neard has, on the main loop.
+    public static func availability(_ callback: any NFCAvailabilityCallback) {
+        neard.objects { result in
+            callback.didGetAvailability(availability(result).rawValue)
+        }
+    }
+
+    static func availability(_ result: Result<[String: NeardInterfaces], BusError>) -> NFCAvailability {
+        switch result {
         case .success(let objects):
             guard let adapter = adapter(in: objects) else {
-                return NFCAvailability.unsupported.rawValue
+                return .unsupported
             }
-            return (adapter.powered ? NFCAvailability.available : .disabled).rawValue
+            return adapter.powered ? .available : .disabled
         case .failure(let error):
             if !error.isServiceMissing {
                 HostLog.error("nfc: can't ask neard: \(error)")
             }
-            return NFCAvailability.unsupported.rawValue
+            return .unsupported
         }
     }
 

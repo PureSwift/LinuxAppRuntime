@@ -25,9 +25,6 @@ public protocol NeardBus: AnyObject {
     /// Every object neard manages (`GetManagedObjects`).
     func objects(reply: @escaping (Result<[String: NeardInterfaces], BusError>) -> Void)
 
-    /// The same, waiting for them: for `availability`, which answers at once.
-    func objectsAndWait() -> Result<[String: NeardInterfaces], BusError>
-
     /// Calls a method of one of neard's objects.
     func call(
         _ path: String,
@@ -72,10 +69,6 @@ public final class SystemNeard: NeardBus {
         bus.call(Neard.service, "/", Neard.objectManager, "GetManagedObjects") { result in
             reply(result.map(Self.objects))
         }
-    }
-
-    public func objectsAndWait() -> Result<[String: NeardInterfaces], BusError> {
-        bus.callAndWait(Neard.service, "/", Neard.objectManager, "GetManagedObjects").map(Self.objects)
     }
 
     public func call(

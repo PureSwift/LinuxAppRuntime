@@ -44,10 +44,6 @@ final class FakeNeard: NeardBus {
         MainLoop.shared.post { reply(answer) }
     }
 
-    func objectsAndWait() -> Result<[String: NeardInterfaces], BusError> {
-        unavailable.map { .failure($0) } ?? .success(objects)
-    }
-
     func call(
         _ path: String,
         _ interface: String,
@@ -171,5 +167,15 @@ final class RecordingReaderDelegate: NFCReaderDelegate {
     func didInvalidate(_ reader: any NFCReader, error: Int32, message: String?) {
         invalidations.append((error, message))
         events.append("invalidate \(error)")
+    }
+}
+
+/// Records `availability(_:)`'s answers.
+final class AvailabilityAnswers: NFCAvailabilityCallback {
+
+    var received: [NFCAvailability] = []
+
+    func didGetAvailability(_ availability: Int32) {
+        received.append(NFCAvailability(rawValue: availability) ?? .unsupported)
     }
 }

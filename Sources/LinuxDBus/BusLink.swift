@@ -51,6 +51,14 @@ final class BusLink: @unchecked Sendable {
     /// Requests made while connecting.
     private var waiting: [Outgoing] = []
 
+    /// The connection, while there's one.
+    private var connection: DBusConnection?
+
+    /// Work that needs the connection, waiting for it to be made.
+    private var waitingWork: [Work] = []
+
+    typealias Work = @Sendable (Result<DBusConnection, BusError>) -> Void
+
     init(connect: @escaping @Sendable () async throws -> DBusConnection) {
         self.connect = connect
     }
@@ -75,6 +83,26 @@ final class BusLink: @unchecked Sendable {
         case .idle:
             status = .connecting
             waiting.append(item)
+            lock.unlock()
+            start()
+        }
+    }
+
+    /// Hands `work` the connection, on Swift's threads: at once if there's
+    /// one, once it's made, or the error it couldn't be made with.
+    func withConnection(_ work: @escaping Work) {
+        lock.lock()
+        switch status {
+        case .connected:
+            let connection = self.connection
+            lock.unlock()
+            work(connection.map { .success($0) } ?? .failure(.disconnected))
+        case .connecting:
+            waitingWork.append(work)
+            lock.unlock()
+        case .idle:
+            status = .connecting
+            waitingWork.append(work)
             lock.unlock()
             start()
         }
@@ -126,7 +154,7 @@ final class BusLink: @unchecked Sendable {
                 }
             }
         }
-        open(continuation)
+        open(continuation, connection)
         handler(.connected)
 
         for await _ in closing { }
@@ -136,24 +164,36 @@ final class BusLink: @unchecked Sendable {
     }
 
     /// Sends what waited, and from now on sends at once.
-    private func open(_ continuation: AsyncStream<Outgoing>.Continuation) {
+    private func open(_ continuation: AsyncStream<Outgoing>.Continuation, _ connection: DBusConnection) {
         lock.lock()
         status = .connected(continuation)
+        self.connection = connection
         for item in waiting {
             continuation.yield(item)
         }
         waiting = []
+        let work = waitingWork
+        waitingWork = []
         lock.unlock()
+        for item in work {
+            item(.success(connection))
+        }
     }
 
     private func closed(_ failure: BusError) {
         lock.lock()
         status = .idle
+        connection = nil
         let stranded = waiting
         waiting = []
+        let strandedWork = waitingWork
+        waitingWork = []
         lock.unlock()
         for item in stranded {
             item.completion(.failure(failure))
+        }
+        for item in strandedWork {
+            item(.failure(failure))
         }
         handler(.closed(failure))
     }

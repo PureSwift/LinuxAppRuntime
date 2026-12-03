@@ -1,5 +1,4 @@
 import DBus
-import Dispatch
 import Foundation
 import LinuxHost
 
@@ -99,33 +98,6 @@ public final class Bus {
         }
     }
 
-    /// Calls `method` and waits up to `timeout` seconds for the reply, for
-    /// a contract that answers at once. The reply doesn't need the main
-    /// loop, so the main thread can wait for it.
-    public func callAndWait(
-        _ destination: String,
-        _ path: String,
-        _ interface: String,
-        _ method: String,
-        _ arguments: [DBusMessageArgument] = [],
-        signature: String? = nil,
-        timeout: Double = 2
-    ) -> Result<[DBusMessageArgument], BusError> {
-        let message: DBusMessage
-        switch Self.message(destination, path, interface, method, arguments, signature: signature) {
-        case .success(let made):
-            message = made
-        case .failure(let error):
-            return .failure(error)
-        }
-        let answer = Answer()
-        link.send(message) { result in
-            answer.set(result)
-        }
-        return answer.wait(timeout: timeout)
-            ?? .failure(BusError(name: "org.freedesktop.DBus.Error.NoReply", message: "no reply in \(timeout) s"))
-    }
-
     /// A method call; `signature`, if given, must be the arguments'.
     static func message(
         _ destination: String,
@@ -150,21 +122,6 @@ public final class Bus {
         return .success(DBusMessage(methodCall: call, arguments: arguments))
     }
 
-    private final class Answer: @unchecked Sendable {
-        private let semaphore = DispatchSemaphore(value: 0)
-        private var result: Result<[DBusMessageArgument], BusError>?
-
-        func set(_ result: Result<[DBusMessageArgument], BusError>) {
-            self.result = result
-            semaphore.signal()
-        }
-
-        func wait(timeout: Double) -> Result<[DBusMessageArgument], BusError>? {
-            guard semaphore.wait(timeout: .now() + timeout) == .success else { return nil }
-            return result
-        }
-    }
-
     // MARK: Properties
 
     static let properties = "org.freedesktop.DBus.Properties"
@@ -180,18 +137,6 @@ public final class Bus {
         call(destination, path, Self.properties, "Get", [.string(interface), .string(name)]) { result in
             reply(result.flatMap(Self.single))
         }
-    }
-
-    /// One property's value, waiting up to `timeout` seconds.
-    public func propertyAndWait(
-        _ destination: String,
-        _ path: String,
-        _ interface: String,
-        _ name: String,
-        timeout: Double = 2
-    ) -> Result<DBusMessageArgument, BusError> {
-        callAndWait(destination, path, Self.properties, "Get", [.string(interface), .string(name)], timeout: timeout)
-            .flatMap(Self.single)
     }
 
     /// Every property of `interface`, the variants unwrapped
@@ -252,6 +197,35 @@ public final class Bus {
 
     /// `org.freedesktop.DBus.Local`, whose signals don't come over the wire.
     static let local = "org.freedesktop.DBus.Local"
+
+    // MARK: Generated clients
+
+    /// Runs `body` with the connection, made if there isn't one, on Swift's
+    /// threads: for PureSwift/DBus's generated service clients, which are
+    /// `async`. Its value, or its error, arrives on the main loop. Nothing
+    /// here waits for it.
+    public func perform<Value: Sendable>(
+        _ body: @escaping @Sendable (DBusConnection) async throws -> Value,
+        reply: @escaping (Result<Value, BusError>) -> Void
+    ) {
+        let loop = self.loop
+        link.withConnection { connection in
+            Task {
+                let result: Result<Value, BusError>
+                switch connection {
+                case .failure(let error):
+                    result = .failure(error)
+                case .success(let connection):
+                    do {
+                        result = .success(try await body(connection))
+                    } catch {
+                        result = .failure(BusLink.error(error, connected: await connection.isConnected))
+                    }
+                }
+                loop.post { reply(result) }
+            }
+        }
+    }
 
     static let localPath = "/org/freedesktop/DBus/Local"
 

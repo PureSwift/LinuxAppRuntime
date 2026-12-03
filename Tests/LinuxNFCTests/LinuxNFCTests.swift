@@ -57,23 +57,27 @@ let textRecord: [String: DBusMessageArgument] = [
 
     // MARK: Availability
 
+    /// `availability(_:)`'s answer: none before neard's, then exactly one,
+    /// on the main loop.
+    func availability(_ neard: FakeNeard) -> [NFCAvailability] {
+        with(neard) {
+            let answers = AvailabilityAnswers()
+            LinuxNFCReader.availability(answers)
+            #expect(answers.received.isEmpty, "never answered before neard has")
+            MainLoop.shared.drain()
+            return answers.received
+        }
+    }
+
     @Test func availability() {
-        with(FakeNeard()) {
-            #expect(LinuxNFCReader.availability() == NFCAvailability.available.rawValue)
-        }
-        with(FakeNeard(powered: false)) {
-            #expect(LinuxNFCReader.availability() == NFCAvailability.disabled.rawValue)
-        }
+        #expect(availability(FakeNeard()) == [.available])
+        #expect(availability(FakeNeard(powered: false)) == [.disabled])
         let none = FakeNeard()
         none.objects = [:]
-        with(none) {
-            #expect(LinuxNFCReader.availability() == NFCAvailability.unsupported.rawValue, "no adapter")
-        }
+        #expect(availability(none) == [.unsupported], "no adapter")
         let missing = FakeNeard()
         missing.unavailable = BusError(name: "org.freedesktop.DBus.Error.ServiceUnknown")
-        with(missing) {
-            #expect(LinuxNFCReader.availability() == NFCAvailability.unsupported.rawValue, "no neard")
-        }
+        #expect(availability(missing) == [.unsupported], "no neard")
         // One adapter on of two is enough.
         let two = FakeNeard(powered: false)
         two.objects["/org/neard/nfc1"] = [Neard.adapter: ["Powered": .boolean(true)]]
@@ -442,7 +446,8 @@ let textRecord: [String: DBusMessageArgument] = [
 
     @Test func moduleRegistersTheContracts() {
         #expect(LinuxNFC.contracts.map(\.name) == [
-            "org.pureswift.nfc.Reader", "org.pureswift.nfc.ReaderDelegate", "org.pureswift.nfc.Tag",
+            "org.pureswift.nfc.Reader", "org.pureswift.nfc.ReaderDelegate", "org.pureswift.nfc.AvailabilityCallback",
+            "org.pureswift.nfc.Tag",
             "org.pureswift.nfc.NDEFMessage", "org.pureswift.nfc.NDEFRecord",
         ])
         #expect(LinuxNFC.permissionProviders().keys.contains(.nfc))
