@@ -144,7 +144,7 @@ public final class LinuxNFCTag: NFCTag {
             finish(.invalidParameter)
             return
         }
-        LinuxNFCReader.neard.call(path, Neard.tag, "Write", [.vardict(attributes)], signature: "a{sv}") { [weak self] result in
+        LinuxNFCReader.neard.write(path, attributes) { [weak self] result in
             switch result {
             case .success:
                 self?.startRereading()
@@ -216,7 +216,7 @@ public final class LinuxNFCTag: NFCTag {
         let generation = generation
         LinuxNFCReader.neard.objects { [weak self] result in
             guard let self, self.generation == generation else { return }
-            if case .success(let objects) = result, let properties = objects[self.path]?[Neard.tag] {
+            if case .success(let objects) = result, let properties = objects[self.path]?[NeardNames.tag] {
                 self.records = NeardRecords.records(of: self.path, in: objects)
                 self.readOnly = properties["ReadOnly"]?.flag ?? self.readOnly
             }
