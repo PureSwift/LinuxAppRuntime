@@ -80,7 +80,7 @@ let textRecord: [String: DBusMessageArgument] = [
         #expect(availability(missing) == [.unsupported], "no neard")
         // One adapter on of two is enough.
         let two = FakeNeard(powered: false)
-        two.objects["/org/neard/nfc1"] = [Neard.adapter: ["Powered": .boolean(true)]]
+        two.objects["/org/neard/nfc1"] = [NeardNames.adapter: ["Powered": .boolean(true)]]
         #expect(LinuxNFCReader.adapter(in: two.objects)?.path == "/org/neard/nfc1")
     }
 
@@ -130,9 +130,9 @@ let textRecord: [String: DBusMessageArgument] = [
             let reader = LinuxNFCReader.make(delegate)
             reader.begin(NFCTagTypes.iso14443.rawValue, alertMessage: nil)
             MainLoop.shared.drain()
-            neard.objects[FakeNeard.tagPath()] = [Neard.tag: ["Protocol": .string("MIFARE")]]
+            neard.objects[FakeNeard.tagPath()] = [NeardNames.tag: ["Protocol": .string("MIFARE")]]
             neard.emit(.recordsRead(tag: FakeNeard.tagPath()))
-            neard.emit(.added(path: FakeNeard.tagPath(), interfaces: [Neard.tag: [:]]))
+            neard.emit(.added(path: FakeNeard.tagPath(), interfaces: [NeardNames.tag: [:]]))
             MainLoop.shared.drain()
             #expect(delegate.events == ["active", "detect 1"], "once")
             let tag = try #require(delegate.tags.first)
@@ -221,8 +221,8 @@ let textRecord: [String: DBusMessageArgument] = [
 
     @Test func aTagAlreadyInTheFieldIsFound() throws {
         let neard = FakeNeard()
-        neard.objects[FakeNeard.tagPath()] = [Neard.tag: ["Protocol": .string("ISO-DEP")]]
-        neard.objects[FakeNeard.tagPath() + "/record0"] = [Neard.record: uriRecord]
+        neard.objects[FakeNeard.tagPath()] = [NeardNames.tag: ["Protocol": .string("ISO-DEP")]]
+        neard.objects[FakeNeard.tagPath() + "/record0"] = [NeardNames.record: uriRecord]
         with(neard) {
             let delegate = RecordingReaderDelegate()
             let reader = LinuxNFCReader.make(delegate)
@@ -304,8 +304,8 @@ let textRecord: [String: DBusMessageArgument] = [
 
     @Test func theAdapterGoingEndsTheSession() throws {
         for event in [
-            NeardEvent.changed(path: FakeNeard.adapter, interface: Neard.adapter, changed: ["Powered": .boolean(false)]),
-            .removed(path: FakeNeard.adapter, interfaces: [Neard.adapter]),
+            NeardEvent.changed(path: FakeNeard.adapter, interface: NeardNames.adapter, changed: ["Powered": .boolean(false)]),
+            .removed(path: FakeNeard.adapter, interfaces: [NeardNames.adapter]),
             .closed,
         ] {
             let neard = FakeNeard()
