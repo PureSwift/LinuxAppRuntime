@@ -43,7 +43,7 @@ final class FakeGeoClue: GeoClueBus {
 
     private(set) var locations: [String: [String: DBusMessageArgument]] = [:]
 
-    private var subscribers: [UInt64: (path: String, member: String, handler: ([DBusMessageArgument]) -> Void)] = [:]
+    private var subscribers: [UInt64: (path: String, handler: (String) -> Void)] = [:]
 
     private var nextClient = 0
 
@@ -71,12 +71,41 @@ final class FakeGeoClue: GeoClueBus {
 
     // MARK: GeoClueBus
 
-    func call(_ path: String, _ interface: String, _ method: String, _ arguments: [DBusMessageArgument],
-              reply: @escaping (Result<[DBusMessageArgument], BusError>) -> Void) {
-        calls.append(Call(path: path, method: method, arguments: arguments))
-        let result = answer(path, method, arguments)
+    func createClient(reply: @escaping (Result<String, BusError>) -> Void) {
+        manager("CreateClient", [], reply)
+    }
+
+    func getClient(reply: @escaping (Result<String, BusError>) -> Void) {
+        manager("GetClient", [], reply)
+    }
+
+    func deleteClient(_ client: String) {
+        manager("DeleteClient", [.path(client)]) { _ in }
+    }
+
+    func start(_ client: String, reply: @escaping (Result<Void, BusError>) -> Void) {
+        call(client, "Start", reply)
+    }
+
+    func stop(_ client: String, reply: @escaping (Result<Void, BusError>) -> Void) {
+        call(client, "Stop", reply)
+    }
+
+    /// A manager's method, answering a path or nothing.
+    private func manager(_ method: String, _ arguments: [DBusMessageArgument], _ reply: @escaping (Result<String, BusError>) -> Void) {
+        calls.append(Call(path: Self.managerPath, method: method, arguments: arguments))
+        let result = answer(Self.managerPath, method, arguments).map { $0.first?.text ?? "" }
         MainLoop.shared.post { reply(result) }
     }
+
+    /// A client's method, answering nothing.
+    private func call(_ client: String, _ method: String, _ reply: @escaping (Result<Void, BusError>) -> Void) {
+        calls.append(Call(path: client, method: method, arguments: []))
+        let result = answer(client, method, []).map { _ in }
+        MainLoop.shared.post { reply(result) }
+    }
+
+    static let managerPath = "/org/freedesktop/GeoClue2/Manager"
 
     private func answer(_ path: String, _ method: String, _ arguments: [DBusMessageArgument]) -> Result<[DBusMessageArgument], BusError> {
         guard available else { return .failure(Self.missing) }
@@ -118,13 +147,13 @@ final class FakeGeoClue: GeoClueBus {
         BusError(name: "org.freedesktop.DBus.Error.UnknownObject", message: path)
     }
 
-    func propertyAndWait(_ path: String, _ interface: String, _ name: String) -> Result<DBusMessageArgument, BusError> {
-        calls.append(Call(path: path, method: "Get", arguments: [.string(name)]))
-        guard available else { return .failure(Self.missing) }
-        return .success(.uint32(availableAccuracy))
+    func availableAccuracy(reply: @escaping (Result<UInt32, BusError>) -> Void) {
+        calls.append(Call(path: Self.managerPath, method: "Get", arguments: [.string("AvailableAccuracyLevel")]))
+        let result: Result<UInt32, BusError> = available ? .success(availableAccuracy) : .failure(Self.missing)
+        MainLoop.shared.post { reply(result) }
     }
 
-    func properties(_ path: String, _ interface: String, reply: @escaping (Result<[String: DBusMessageArgument], BusError>) -> Void) {
+    func location(_ path: String, reply: @escaping (Result<[String: DBusMessageArgument], BusError>) -> Void) {
         let result: Result<[String: DBusMessageArgument], BusError>
         if !available {
             result = .failure(Self.missing)
@@ -136,8 +165,14 @@ final class FakeGeoClue: GeoClueBus {
         MainLoop.shared.post { reply(result) }
     }
 
-    func setProperty(_ path: String, _ interface: String, _ name: String, _ value: DBusMessageArgument,
-                     reply: @escaping (Result<Void, BusError>) -> Void) {
+    func set(_ path: String, _ setting: GeoClue.Setting, reply: @escaping (Result<Void, BusError>) -> Void) {
+        let name = setting.name
+        let value: DBusMessageArgument = switch setting {
+        case .desktopID(let id): .string(id)
+        case .accuracy(let accuracy): .uint32(accuracy.rawValue)
+        case .distanceThreshold(let meters): .uint32(meters)
+        case .timeThreshold(let seconds): .uint32(seconds)
+        }
         calls.append(Call(path: path, method: "Set", arguments: [.string(name), value]))
         let result: Result<Void, BusError>
         if !available {
@@ -153,9 +188,9 @@ final class FakeGeoClue: GeoClueBus {
         MainLoop.shared.post { reply(result) }
     }
 
-    func subscribe(_ path: String, _ interface: String, _ member: String, _ handler: @escaping ([DBusMessageArgument]) -> Void) -> BusSubscription {
+    func subscribeToLocations(_ client: String, _ handler: @escaping (String) -> Void) -> BusSubscription {
         nextSubscriber += 1
-        subscribers[nextSubscriber] = (path, member, handler)
+        subscribers[nextSubscriber] = (client, handler)
         return BusSubscription(id: nextSubscriber)
     }
 
@@ -175,7 +210,6 @@ final class FakeGeoClue: GeoClueBus {
         latitude: Double, longitude: Double, accuracy: Double = 20, altitude: Double = GeoClue.unknownAltitude,
         speed: Double = -1, heading: Double = -1, timestamp: (UInt64, UInt64) = (1_700_000_000, 0)
     ) {
-        let old = nextLocation == 0 ? "/" : "/org/freedesktop/GeoClue2/Location/\(nextLocation)"
         nextLocation += 1
         let path = "/org/freedesktop/GeoClue2/Location/\(nextLocation)"
         locations[path] = [
@@ -184,8 +218,8 @@ final class FakeGeoClue: GeoClueBus {
             "Description": .string(""), "Timestamp": .structure([.uint64(timestamp.0), .uint64(timestamp.1)]),
         ]
         for client in active.sorted() {
-            for subscriber in subscribers.values where subscriber.path == client && subscriber.member == "LocationUpdated" {
-                subscriber.handler([.path(old), .path(path)])
+            for subscriber in subscribers.values where subscriber.path == client {
+                subscriber.handler(path)
             }
         }
     }
