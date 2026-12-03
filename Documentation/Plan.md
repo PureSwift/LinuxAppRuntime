@@ -101,7 +101,7 @@ timers for `schedule`.
 | `LinuxCoreModel` | `LinuxModelStore`: the model store over CoreModel-SQLite, through AppRuntime's `HostModelStore` (§9) |
 | `LinuxDevice` | `Device` from `/etc`, DMI, the device tree, and power and heat in sysfs; orientation and proximity from iio-sensor-proxy (§10) |
 | `LinuxDBus` | `Bus`: the system and session buses, for the modules that talk to system services: method calls, properties and signals by match rule, delivered on the main loop (§11.1) |
-| `LinuxLocation` | `LocationManager`, `Location` and `Heading` over GeoClue 2 (§11) |
+| `LinuxLocation` | `LocationManager` and `Location` over GeoClue 2, and `Heading` over iio-sensor-proxy's compass (§11) |
 | `LinuxDocuments` | `Documents`: AppRuntime's `HostDocuments` with the desktop portal's file chooser, and bookmarks (§12) |
 | `LinuxMotion` | `MotionManager` and `Altimeter` over the kernel's IIO sensors in sysfs, and an unavailable `Pedometer` and `ActivityRecognizer` (§13) |
 | `LinuxNFC` | `NFCReader`, `NFCTag`, `NDEFMessage` and `NDEFRecord` over neard (§14) |
@@ -480,7 +480,7 @@ needs one:
 | `stopUpdatingLocation` | `Stop` |
 | Locations | `LocationUpdated(o old, o new)`, then the new `Location` object's `Latitude`, `Longitude`, `Accuracy`, `Altitude` (`-G_MAXDOUBLE` unknown: `nan`), `Speed` and `Heading` (`-1` unknown), and `Timestamp` (`(tt)`, seconds and microseconds). Vertical, speed and course accuracy are unknown, and so is whether it's simulated (`-1`) |
 | `isLocationServicesEnabled(_:)` | GeoClue's `Manager.AvailableAccuracyLevel` is above none, answered once GeoClue has (it's started on demand). The answer is kept for `Permissions`, which says `notDetermined` until there is one |
-| Heading | Not available: Linux has no compass service. `startUpdatingHeading` fails with `headingFailure` |
+| Heading | iio-sensor-proxy's compass (`net.hadess.SensorProxy.Compass` at `/net/hadess/SensorProxy/Compass`, through PureSwift/DBus's generated `SensorProxy.Compass` client), shared by every manager and claimed while one is updating its heading. `isHeadingAvailable` is its `HasCompass`, asked when the module registers and `false` until the proxy has said: it never waits. `CompassHeading` is the magnetic heading, delivered once claimed and on each `PropertiesChanged`; the true heading is unknown (no declination), and the accuracy 0, since the proxy doesn't say. Without a compass, or when it goes away, updating fails with `headingFailure` |
 
 - **Authorization** is GeoClue's agent's. When a client starts, GeoClue
   asks the agent of the user's session (gnome-shell's shows a prompt naming
@@ -816,8 +816,9 @@ gives it a player per `MediaPlayback`, `GStreamerEngine`.
   and what GeoClue doesn't know; one location; the distance and time
   thresholds; accuracy, which restarts a running client; stopping,
   including before GeoClue answers, and a manager deleting its client; an
-  older GeoClue; no GeoClue, and the desktop's switch off; heading; the
-  module's contracts.
+  older GeoClue; no GeoClue, and the desktop's switch off; the heading
+  from a compass managers share, none, one that goes away, and its
+  availability, which never waits; the module's contracts.
 - `LinuxDBus`: match rules and their matching, errors and values; no bus;
   and, where `dbus-daemon` is installed, a daemon of the test's own: calls
   waited for and on the main loop, properties, an error, a signal by match
