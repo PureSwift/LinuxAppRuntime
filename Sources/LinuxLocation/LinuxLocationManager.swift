@@ -28,7 +28,11 @@ import LinuxHost
 /// - **Updates** come from the client's `LocationUpdated` signal. GeoClue
 ///   keeps to the distance filter (`DistanceThreshold`), and so does the
 ///   manager, from the last location it delivered.
-/// - **Heading** isn't available: there's no compass service on Linux.
+/// - **Heading** is iio-sensor-proxy's compass, which every manager
+///   shares (`LinuxCompass`): claimed while one is updating its heading.
+///   Whether there is one is asked when the module registers, and is
+///   `false` until the proxy has said. Without one, updating fails with
+///   `headingFailure`.
 public final class LinuxLocationManager: LocationManager {
 
     /// GeoClue; replaceable for tests.
@@ -66,6 +70,7 @@ public final class LinuxLocationManager: LocationManager {
 
     deinit {
         client.close()
+        LinuxCompass.shared.remove(self)
     }
 
     // MARK: Static
@@ -86,8 +91,12 @@ public final class LinuxLocationManager: LocationManager {
         }
     }
 
+    /// Never waits for the proxy: `false` until it has said there's a
+    /// compass, and it's asked then.
     public static func isHeadingAvailable() -> Bool {
-        false
+        let compass = LinuxCompass.shared
+        compass.check()
+        return compass.available ?? false
     }
 
     /// Doesn't ask GeoClue anything. The current authorization arrives
@@ -184,11 +193,19 @@ public final class LinuxLocationManager: LocationManager {
 
     // MARK: Heading
 
+    /// Each heading arrives on a later turn, the first once the compass
+    /// is claimed.
     public func startUpdatingHeading() {
-        failLater(.headingFailure)
+        LinuxCompass.shared.add(self)
     }
 
-    public func stopUpdatingHeading() { }
+    public func stopUpdatingHeading() {
+        LinuxCompass.shared.remove(self)
+    }
+
+    func headingUpdated(_ heading: LinuxHeading) {
+        delegate.didUpdateHeading(self, heading: heading)
+    }
 
     // MARK: GeoClue
 
@@ -277,12 +294,6 @@ public final class LinuxLocationManager: LocationManager {
             client.stop()
         }
         delegate.didFail(self, error: error.rawValue)
-    }
-
-    private func failLater(_ error: LocationError) {
-        MainLoop.shared.post { [weak self] in
-            self?.fail(error)
-        }
     }
 
     /// Sends the current authorization if it differs from the last one
