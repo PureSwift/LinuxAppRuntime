@@ -50,7 +50,7 @@ final class GeoClueClient {
     func setAccuracy(_ accuracy: GeoClue.Accuracy) {
         self.accuracy = accuracy
         if let path {
-            set(path, "RequestedAccuracyLevel", .uint32(accuracy.rawValue))
+            set(path, .accuracy(accuracy))
         }
     }
 
@@ -58,14 +58,14 @@ final class GeoClueClient {
     func setDistanceThreshold(_ meters: UInt32) {
         distanceThreshold = meters
         if let path {
-            set(path, "DistanceThreshold", .uint32(meters))
+            set(path, .distanceThreshold(meters))
         }
     }
 
-    private func set(_ path: String, _ name: String, _ value: DBusMessageArgument) {
-        bus.setProperty(path, GeoClue.client, name, value) { result in
+    private func set(_ path: String, _ setting: GeoClue.Setting) {
+        bus.set(path, setting) { result in
             if case .failure(let error) = result {
-                HostLog.error("location: GeoClue didn't take \(name): \(error)")
+                HostLog.error("location: GeoClue didn't take \(setting.name): \(error)")
             }
         }
     }
@@ -90,8 +90,8 @@ final class GeoClueClient {
             case .failure(let error):
                 self.finishStarting(.failure(error))
             case .success(let path):
-                self.bus.call(path, GeoClue.client, "Start", []) { [weak self] result in
-                    self?.finishStarting(result.map { _ in })
+                self.bus.start(path) { [weak self] result in
+                    self?.finishStarting(result)
                 }
             }
         }
@@ -112,7 +112,7 @@ final class GeoClueClient {
     func stop() {
         guard isActive, let path else { return }
         isActive = false
-        bus.call(path, GeoClue.client, "Stop", []) { result in
+        bus.stop(path) { result in
             if case .failure(let error) = result {
                 HostLog.debug("location: GeoClue's Stop: \(error)")
             }
@@ -127,7 +127,7 @@ final class GeoClueClient {
             self.subscription = nil
         }
         if let path, !shared {
-            bus.call(GeoClue.managerPath, GeoClue.manager, "DeleteClient", [.path(path)]) { _ in }
+            bus.deleteClient(path)
         }
         path = nil
     }
@@ -151,14 +151,12 @@ final class GeoClueClient {
                     switch result {
                     case .failure:
                         if !self.shared {
-                            self.bus.call(GeoClue.managerPath, GeoClue.manager, "DeleteClient", [.path(path)]) { _ in }
+                            self.bus.deleteClient(path)
                         }
                     case .success:
                         self.path = path
-                        self.subscription = self.bus.subscribe(path, GeoClue.client, "LocationUpdated") { [weak self] arguments in
-                            // (o old, o new)
-                            guard arguments.count >= 2, let new = arguments[1].text, new != "/" else { return }
-                            self?.onLocation(new)
+                        self.subscription = self.bus.subscribeToLocations(path) { [weak self] location in
+                            self?.onLocation(location)
                         }
                     }
                     completion(result.map { path })
@@ -168,15 +166,15 @@ final class GeoClueClient {
     }
 
     private func create(_ completion: @escaping (Result<String, BusError>) -> Void) {
-        bus.call(GeoClue.managerPath, GeoClue.manager, "CreateClient", []) { [weak self] result in
+        bus.createClient { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success(let values):
-                completion(Self.path(values))
+            case .success(let path):
+                completion(.success(path))
             case .failure(let error) where error.isUnknownMember:
-                self.bus.call(GeoClue.managerPath, GeoClue.manager, "GetClient", []) { [weak self] result in
+                self.bus.getClient { [weak self] result in
                     self?.shared = true
-                    completion(result.flatMap(Self.path))
+                    completion(result)
                 }
             case .failure(let error):
                 completion(.failure(error))
@@ -184,22 +182,15 @@ final class GeoClueClient {
         }
     }
 
-    private static func path(_ values: [DBusMessageArgument]) -> Result<String, BusError> {
-        guard let path = values.first?.text else {
-            return .failure(BusError(name: "org.freedesktop.DBus.Error.InvalidSignature", message: "no client path"))
-        }
-        return .success(path)
-    }
-
     /// Sets the desktop ID, which GeoClue needs, then the accuracy and
     /// thresholds, in order. An older GeoClue without `TimeThreshold` is
     /// fine.
     private func configure(_ path: String, _ completion: @escaping (Result<Void, BusError>) -> Void) {
-        let settings: [(name: String, value: DBusMessageArgument, required: Bool)] = [
-            ("DesktopId", .string(desktopID), true),
-            ("RequestedAccuracyLevel", .uint32(accuracy.rawValue), true),
-            ("DistanceThreshold", .uint32(distanceThreshold), false),
-            ("TimeThreshold", .uint32(0), false),
+        let settings: [(setting: GeoClue.Setting, required: Bool)] = [
+            (.desktopID(desktopID), true),
+            (.accuracy(accuracy), true),
+            (.distanceThreshold(distanceThreshold), false),
+            (.timeThreshold(0), false),
         ]
         func apply(_ index: Int) {
             guard index < settings.count else {
@@ -207,10 +198,10 @@ final class GeoClueClient {
                 return
             }
             let setting = settings[index]
-            bus.setProperty(path, GeoClue.client, setting.name, setting.value) { result in
+            bus.set(path, setting.setting) { result in
                 if case .failure(let error) = result {
                     if setting.required || !error.isUnknownMember {
-                        HostLog.error("location: GeoClue didn't take \(setting.name): \(error)")
+                        HostLog.error("location: GeoClue didn't take \(setting.setting.name): \(error)")
                     }
                     if setting.required {
                         completion(.failure(error))
