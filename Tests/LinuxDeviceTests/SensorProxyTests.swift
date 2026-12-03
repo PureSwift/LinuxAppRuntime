@@ -38,13 +38,6 @@ final class FakeSensorProxy: SensorProxyBus {
         MainLoop.shared.post { reply(answer) }
     }
 
-    func propertyAndWait(_ name: String) -> Result<DBusMessageArgument, BusError> {
-        if let error {
-            return .failure(error)
-        }
-        return properties[name].map { .success($0) } ?? .failure(BusError(name: "org.freedesktop.DBus.Error.UnknownProperty"))
-    }
-
     func subscribeToChanges(_ handler: @escaping ([String: DBusMessageArgument]) -> Void) -> BusSubscription {
         next += 1
         handlers[next] = handler
@@ -168,18 +161,21 @@ extension LinuxDeviceTests {
         }
     }
 
-    @Test func proximityStaysOffWithoutASensor() {
+    @Test func proximityTurnsOffWithoutASensor() {
         let proxy = FakeSensorProxy(["HasProximity": .boolean(false)])
         withProxy(proxy) { device, _ in
             device.setProximityMonitoringEnabled(true)
-            #expect(!device.isProximityMonitoringEnabled())
+            #expect(device.isProximityMonitoringEnabled(), "on until the proxy answers: nothing waits for it")
             MainLoop.shared.drain()
+            #expect(!device.isProximityMonitoringEnabled())
             #expect(proxy.calls.isEmpty)
+            #expect(proxy.subscribers == 0, "nothing left to hear about")
         }
         let missing = FakeSensorProxy()
         missing.error = BusError(name: "org.freedesktop.DBus.Error.ServiceUnknown")
         withProxy(missing) { device, _ in
             device.setProximityMonitoringEnabled(true)
+            MainLoop.shared.drain()
             #expect(!device.isProximityMonitoringEnabled())
         }
     }
