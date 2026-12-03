@@ -185,8 +185,7 @@ struct Machine {
         #expect(device.physicalMemory() > 0 && device.processorCount() > 0)
         #expect(!device.isSimulator())
         #expect(device.orientation() == DeviceOrientation.unknown.rawValue)
-        device.setProximityMonitoringEnabled(true)
-        #expect(!device.isProximityMonitoringEnabled())
+        // Proximity is iio-sensor-proxy's: `SensorProxyTests`.
     }
 
     @Test func changesReachTheDelegate() throws {
