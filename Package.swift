@@ -83,6 +83,7 @@ let package = Package(
         .library(name: "LinuxMotion", targets: ["LinuxMotion"]),
         .library(name: "LinuxNFC", targets: ["LinuxNFC"]),
         .library(name: "LinuxMedia", targets: ["LinuxMedia"]),
+        .library(name: "LinuxFonts", targets: ["LinuxFonts"]),
         .library(name: "LinuxHostApp", targets: ["LinuxHostApp"]),
         .executable(name: "linux-app-host", targets: ["LinuxAppHost"]),
         .executable(name: "linux-app", targets: ["LinuxAppTool"]),
@@ -104,6 +105,11 @@ let package = Package(
         .package(url: "https://github.com/PureSwift/CoreModel-SQLite.git", branch: "master"),
         .package(url: "https://github.com/PureSwift/CoreModel.git", branch: "master"),
         .package(url: "https://github.com/PureSwift/SQLite.git", from: "0.2.2"),
+        // Fonts: faces, images and outlines from FreeType, shaping from
+        // HarfBuzz, and finding fonts and fallbacks with Fontconfig.
+        .package(url: "https://github.com/PureSwift/swift-freetype.git", from: "0.1.1"),
+        .package(url: "https://github.com/PureSwift/swift-harfbuzz.git", from: "0.1.1"),
+        .package(url: "https://github.com/PureSwift/FontConfig.git", from: "2.0.0"),
     ],
     targets: [
 
@@ -246,6 +252,20 @@ let package = Package(
             swiftSettings: host
         ),
 
+        // MARK: - Fonts
+
+        // The platform's fonts, for a guest that draws text itself.
+        .target(
+            name: "LinuxFonts",
+            dependencies: [
+                "LinuxHost", runtime("DynamicFonts"), runtime("RuntimeFonts"), runtime("DynamicRuntime"), runtime("RuntimeHost"),
+                .product(name: "FreeTypeSwift", package: "swift-freetype"),
+                .product(name: "HarfBuzzSwift", package: "swift-harfbuzz"),
+                .product(name: "FontConfig", package: "FontConfig"),
+            ],
+            swiftSettings: host
+        ),
+
         // MARK: - App
 
         // What the runner's process supplies that libc may not
@@ -253,7 +273,7 @@ let package = Package(
         .target(name: "CLinuxHost"),
         .target(
             name: "LinuxHostApp",
-            dependencies: ["LinuxHost", "LinuxUI", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", "CLinuxHost", runtime("CRuntime"), runtime("RuntimeFormatting"), runtime("RuntimeNetworking"),
+            dependencies: ["LinuxHost", "LinuxUI", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", "LinuxFonts", "CLinuxHost", runtime("CRuntime"), runtime("RuntimeFormatting"), runtime("RuntimeNetworking"),
                            runtime("DynamicGraphics"), .product(name: "CacaoSDL", package: "Cacao")],
             swiftSettings: host
         ),
@@ -277,7 +297,7 @@ let package = Package(
         // doesn't build Cacao.
         .target(
             name: "LinuxPackager",
-            dependencies: ["LinuxHost", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", runtime("RuntimeFormatting"), runtime("RuntimeNetworking"), runtime("DynamicUI"),
+            dependencies: ["LinuxHost", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", "LinuxFonts", runtime("RuntimeFormatting"), runtime("RuntimeNetworking"), runtime("DynamicUI"),
                            .product(name: "Crypto", package: "swift-crypto")]
         ),
         .executableTarget(
@@ -316,6 +336,8 @@ let package = Package(
                     swiftSettings: host),
         .testTarget(name: "LinuxMediaTests", dependencies: ["LinuxMedia", runtime("DynamicMedia"), runtime("RuntimeMedia"), runtime("RuntimeHost")],
                     swiftSettings: host),
+        .testTarget(name: "LinuxFontsTests", dependencies: ["LinuxFonts", runtime("DynamicFonts"), runtime("RuntimeFonts"), runtime("DynamicRuntime")],
+                    resources: [.copy("Fixtures")], swiftSettings: host),
         .testTarget(name: "LinuxMotionTests", dependencies: ["LinuxMotion", runtime("DynamicMotion")], swiftSettings: host),
         .testTarget(name: "LinuxWebKitTests", dependencies: ["LinuxWebKit", runtime("DynamicWebKit"), .product(name: "WPEWebKit", package: "WebKit")],
                     swiftSettings: host),
