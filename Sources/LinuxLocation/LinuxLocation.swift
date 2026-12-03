@@ -10,6 +10,7 @@ public enum LinuxLocation: HostModule {
         [
             LocationManagerProxy.descriptor,
             LocationManagerDelegateProxy.descriptor,
+            LocationServicesCallbackProxy.descriptor,
             LocationProxy.descriptor,
             HeadingProxy.descriptor,
         ]
@@ -18,6 +19,7 @@ public enum LinuxLocation: HostModule {
     public static func register(in registrar: some ContractRegistrar) {
         LocationManagerProxy.register(LinuxLocationManager.self, in: registrar)
         LocationManagerDelegateProxy.registerInterface(in: registrar)
+        LocationServicesCallbackProxy.registerInterface(in: registrar)
         LocationProxy.register(LinuxLocationFix.self, in: registrar)
         HeadingProxy.register(LinuxHeading.self, in: registrar)
     }
@@ -44,7 +46,14 @@ final class LocationPermission: PermissionProvider {
         case .restricted:
             return .restricted
         case .notDetermined:
-            return LocationAuthority.servicesEnabled(LinuxLocationManager.bus) ? .notDetermined : .unavailable
+            // Never waits for GeoClue: until it has answered, location may
+            // be there, so it's `notDetermined`, and GeoClue is asked for
+            // next time.
+            let authority = LocationAuthority.shared
+            if authority.servicesEnabled == nil {
+                authority.checkServices(LinuxLocationManager.bus)
+            }
+            return authority.servicesEnabled == false ? .unavailable : .notDetermined
         }
     }
 
