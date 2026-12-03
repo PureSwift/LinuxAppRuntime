@@ -451,8 +451,9 @@ asked of D-Bus:
   is the orientation: `normal` portrait (the device's natural
   orientation), `bottom-up` upside down, `left-up` (the top to the right)
   `landscapeRight`, `right-up` `landscapeLeft`; it has no face up or down.
-  Enabling proximity asks whether it has a sensor, waiting for the answer,
-  and claims it if so; `ProximityNear` is the state. Each change from
+  Enabling proximity turns it on at once, asks whether there's a sensor,
+  and claims it if so, or turns it off again if not; nothing waits for the
+  proxy. `ProximityNear` is the state. Each change from
   `PropertiesChanged` reaches the delegate once, and disabling releases
   the sensor. Without iio-sensor-proxy, orientation reads as unknown and
   proximity monitoring stays off.
@@ -460,8 +461,11 @@ asked of D-Bus:
 ## 11. Location
 
 `LinuxLocation` is the Location contracts (AppRuntime's `Location.md`) over
-GeoClue 2, on the system bus. Each `LocationManager` has a GeoClue client
-of its own, made when it first needs one:
+GeoClue 2, on the system bus, through PureSwift/DBus's generated `GeoClue2`
+client (`GeoClue2.Manager`, `.Client`, `.Location`) run with `Bus.perform`;
+`GeoClueBus` names what it asks, so tests put a fake in its place. Each
+`LocationManager` has a GeoClue client of its own, made when it first
+needs one:
 
 | | GeoClue |
 |---|---|
@@ -472,7 +476,7 @@ of its own, made when it first needs one:
 | `startUpdatingLocation`, `requestLocation` | `Start`; `requestLocation` stops again after one location, unless updates are on |
 | `stopUpdatingLocation` | `Stop` |
 | Locations | `LocationUpdated(o old, o new)`, then the new `Location` object's `Latitude`, `Longitude`, `Accuracy`, `Altitude` (`-G_MAXDOUBLE` unknown: `nan`), `Speed` and `Heading` (`-1` unknown), and `Timestamp` (`(tt)`, seconds and microseconds). Vertical, speed and course accuracy are unknown, and so is whether it's simulated (`-1`) |
-| `isLocationServicesEnabled` | GeoClue answers `Manager.AvailableAccuracyLevel` within two seconds (it's started on demand), above none |
+| `isLocationServicesEnabled(_:)` | GeoClue's `Manager.AvailableAccuracyLevel` is above none, answered once GeoClue has (it's started on demand). The answer is kept for `Permissions`, which says `notDetermined` until there is one |
 | Heading | Not available: Linux has no compass service. `startUpdatingHeading` fails with `headingFailure` |
 
 - **Authorization** is GeoClue's agent's. When a client starts, GeoClue
@@ -538,9 +542,11 @@ their element types.
   added to the bus once however many subscriptions share it, and removed
   with the last. Signals are told apart again on this side by path,
   interface, member and `arg0`; a well-known sender is the bus's to check.
-- `callAndWait` and `propertyAndWait` wait on the calling thread for a
-  contract that answers at once; replies don't need the main loop, so the
-  main thread can wait.
+- `perform` runs an `async` body with the connection, for PureSwift/DBus's
+  generated service clients, and posts its value or error to the main
+  loop. Nothing waits on the main thread: the contracts that used to
+  answer at once (NFC availability, whether location services are on) now
+  answer through callbacks.
 - If the connection closes, waiting calls fail with `Disconnected`, and
   subscribers to `MatchRule.disconnected` get the local
   `org.freedesktop.DBus.Local.Disconnected` signal; the next request
@@ -660,7 +666,7 @@ ISO 15693 protocol is `ISO-15693`, and there's no `TagFound` signal).
 
 | | neard |
 |---|---|
-| `availability` | No neard, or no adapter: `unsupported`; adapters all off (`Powered`): `disabled`. Asked with `GetManagedObjects`, waited for |
+| `availability` | No neard, or no adapter: `unsupported`; adapters all off (`Powered`): `disabled`. Asked with `GetManagedObjects`; answered through the callback once neard has |
 | `begin` | The first adapter that's on: `StartPollLoop("Initiator")`, then `didBecomeActive`. A tag already in the field is found as it is, since neard won't poll over one. One session at a time in the process: neard has one poll loop per adapter |
 | A tag | `InterfacesAdded` of `org.neard.Tag` under the adapter, then neard's own signal that it read the records, `org.neard.Tag.PropertyChanged("Records", …)`, which can come first; then `didDetect`, with the records as they are then. A tag with no NDEF gets no such signal, so it's found after a second without one. A kind not asked for is left out |
 | Polling | neard stops polling when it finds a tag, and doesn't start again, with a tag in the field or after one leaves, so `restartPolling`, and a tag left out, poll again once the field is empty |
