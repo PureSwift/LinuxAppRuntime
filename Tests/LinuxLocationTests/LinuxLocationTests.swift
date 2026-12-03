@@ -26,7 +26,7 @@ final class LocationLog: LocationManagerDelegate {
     }
 
     func didUpdateHeading(_ manager: any LocationManager, heading: any Heading) {
-        events.append("heading")
+        events.append("heading \(heading.magneticHeading())")
     }
 
     func didFail(_ manager: any LocationManager, error: Int32) {
@@ -63,11 +63,13 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
 /// which each test drains.
 @Suite(.serialized) struct LinuxLocationTests {
 
-    /// A fresh GeoClue, and nothing decided.
+    /// A fresh GeoClue, no compass, and nothing decided.
     func geoClue() -> FakeGeoClue {
         MainLoop.shared.drain()
         let geoClue = FakeGeoClue()
         LinuxLocationManager.bus = geoClue
+        LinuxCompass.bus = FakeCompass(hasCompass: false)
+        LinuxCompass.shared = LinuxCompass()
         LocationAuthority.shared = LocationAuthority()
         LinuxBundle.info = AppInfo(identifier: "org.example.Maps", abiVersion: 1)
         return geoClue
@@ -345,14 +347,102 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
         #expect(geoClue.subscriptionCount == 0)
     }
 
-    @Test func heading() {
+    // MARK: Heading
+
+    /// A compass of its own, in place of the one `geoClue()` leaves out.
+    @discardableResult
+    func compass(_ compass: FakeCompass) -> FakeCompass {
+        LinuxCompass.bus = compass
+        LinuxCompass.shared = LinuxCompass()
+        return compass
+    }
+
+    @Test func headingFailsWithoutACompass() {
         let geoClue = self.geoClue()
+        let compass = LinuxCompass.bus as! FakeCompass
         let (manager, log) = self.manager(geoClue)
         manager.startUpdatingHeading()
-        manager.stopUpdatingHeading()
         MainLoop.shared.drain()
         #expect(log.events == [notDetermined, "fail \(LocationError.headingFailure.rawValue)"])
+        #expect(compass.calls.isEmpty, "nothing to claim")
+        #expect(compass.subscribers == 0)
         #expect(geoClue.calls.isEmpty)
+
+        // Nor without the proxy.
+        self.compass(.missing())
+        manager.startUpdatingHeading()
+        MainLoop.shared.drain()
+        #expect(log.events.last == "fail \(LocationError.headingFailure.rawValue)")
+    }
+
+    @Test func headingComesFromTheCompass() throws {
+        let geoClue = self.geoClue()
+        let compass = self.compass(FakeCompass(heading: 90))
+        let (manager, log) = self.manager(geoClue)
+        manager.startUpdatingHeading()
+        MainLoop.shared.drain()
+        #expect(compass.calls == ["ClaimCompass"])
+        #expect(log.events == [notDetermined, "heading 90.0"])
+
+        compass.change(CompassChange(heading: 180))
+        compass.change(CompassChange(heading: -1))
+        MainLoop.shared.drain()
+        #expect(log.events.last == "heading 180.0", "the proxy's placeholder isn't a heading")
+        #expect(log.events.count == 3)
+
+        // Managers share the compass.
+        let (other, otherLog) = self.manager(geoClue)
+        other.startUpdatingHeading()
+        MainLoop.shared.drain()
+        compass.change(CompassChange(heading: 270))
+        MainLoop.shared.drain()
+        #expect(compass.calls == ["ClaimCompass"])
+        #expect(log.events.last == "heading 270.0" && otherLog.events.last == "heading 270.0")
+
+        manager.stopUpdatingHeading()
+        MainLoop.shared.drain()
+        #expect(compass.calls == ["ClaimCompass"], "still another's")
+        other.stopUpdatingHeading()
+        MainLoop.shared.drain()
+        #expect(compass.calls == ["ClaimCompass", "ReleaseCompass"])
+        #expect(compass.subscribers == 0)
+        #expect(geoClue.calls.isEmpty, "the compass isn't GeoClue's")
+    }
+
+    @Test func aHeadingIsMagnetic() {
+        let heading = LinuxHeading(magneticHeading: 45, milliseconds: 1_000)
+        #expect(heading.magneticHeading() == 45)
+        #expect(heading.trueHeading() < 0, "no declination")
+        #expect(heading.headingAccuracy() == 0)
+        #expect(heading.timestamp() == 1_000)
+        #expect(LinuxHeading().headingAccuracy() < 0)
+    }
+
+    @Test func aCompassThatGoesAwayFailsTheHeading() {
+        let geoClue = self.geoClue()
+        let compass = self.compass(FakeCompass(heading: 10))
+        let (manager, log) = self.manager(geoClue)
+        manager.startUpdatingHeading()
+        MainLoop.shared.drain()
+        compass.change(CompassChange(hasCompass: false))
+        MainLoop.shared.drain()
+        #expect(log.events.last == "fail \(LocationError.headingFailure.rawValue)")
+        #expect(compass.calls == ["ClaimCompass", "ReleaseCompass"])
+        #expect(!LinuxLocationManager.isHeadingAvailable())
+    }
+
+    @Test func headingAvailabilityNeverWaits() {
+        _ = self.geoClue()
+        let compass = self.compass(FakeCompass())
+        #expect(!LinuxLocationManager.isHeadingAvailable(), "not until the proxy has said")
+        MainLoop.shared.drain()
+        #expect(LinuxLocationManager.isHeadingAvailable())
+        #expect(compass.asked == 1, "asked once")
+
+        self.compass(.missing())
+        #expect(!LinuxLocationManager.isHeadingAvailable())
+        MainLoop.shared.drain()
+        #expect(!LinuxLocationManager.isHeadingAvailable())
     }
 
     // MARK: Without GeoClue
@@ -438,9 +528,16 @@ let client = "/org/freedesktop/GeoClue2/Client/1"
             "org.pureswift.location.ServicesCallback", "org.pureswift.location.Location", "org.pureswift.location.Heading",
         ]
         #expect(LinuxLocation.contracts.map(\.name) == names)
+        MainLoop.shared.drain()
+        let compass = FakeCompass()
+        LinuxCompass.bus = compass
+        LinuxCompass.shared = LinuxCompass()
         let registrar = Registrar()
         LinuxLocation.register(in: registrar)
         #expect(Set(registrar.names) == Set(names))
+        MainLoop.shared.drain()
+        #expect(compass.asked == 1, "whether there's a compass, asked already")
+        #expect(LinuxLocationManager.isHeadingAvailable())
         #expect(LinuxLocation.permissionProviders()[.location] is LocationPermission)
     }
 }
