@@ -11,6 +11,7 @@ public enum LinuxNFC: HostModule {
         [
             NFCReaderProxy.descriptor,
             NFCReaderDelegateProxy.descriptor,
+            NFCAvailabilityCallbackProxy.descriptor,
             NFCTagProxy.descriptor,
             NDEFMessageProxy.descriptor,
             NDEFRecordProxy.descriptor,
@@ -20,6 +21,7 @@ public enum LinuxNFC: HostModule {
     public static func register(in registrar: some ContractRegistrar) {
         NFCReaderProxy.register(LinuxNFCReader.self, in: registrar)
         NFCReaderDelegateProxy.registerInterface(in: registrar)
+        NFCAvailabilityCallbackProxy.registerInterface(in: registrar)
         NFCTagProxy.register(LinuxNFCTag.self, in: registrar)
         NDEFMessageProxy.register(LinuxNDEFMessage.self, in: registrar)
         NDEFRecordProxy.register(LinuxNDEFRecord.self, in: registrar)
