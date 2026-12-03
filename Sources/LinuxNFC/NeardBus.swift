@@ -140,18 +140,3 @@ public final class SystemNeard: NeardBus {
         return interfaces
     }
 }
-
-// MARK: - Values
-
-extension DBusMessageArgument {
-
-    /// `ay`.
-    var bytes: [UInt8]? {
-        elements?.compactMap { if case .byte(let byte) = $0.contents { byte } else { nil } }
-    }
-
-    /// `ay`.
-    static func byteArray(_ bytes: [UInt8]) -> DBusMessageArgument {
-        .list(of: .byte, bytes.map { .byte($0) })
-    }
-}

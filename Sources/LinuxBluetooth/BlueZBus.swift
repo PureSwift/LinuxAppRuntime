@@ -71,26 +71,12 @@ enum BlueZInterface {
 // MARK: - Values
 
 /// BlueZ's values; the rest are LinuxDBus's (`text`, `flag`, `entries`,
-/// `vardict`).
+/// `vardict`) and DBus's (`intValue`, `bytes`, `byteArray`).
 public extension DBusMessageArgument {
-
-    var intValue: Int? {
-        int64Value.map(Int.init)
-    }
-
-    /// `ay`.
-    var bytes: [UInt8]? {
-        elements?.compactMap { if case .byte(let byte) = $0.contents { byte } else { nil } }
-    }
 
     /// `as` or `ao`.
     var strings: [String] {
         elements?.compactMap(\.text) ?? []
-    }
-
-    /// `ay`.
-    static func byteArray(_ bytes: [UInt8]) -> DBusMessageArgument {
-        .list(of: .byte, bytes.map { .byte($0) })
     }
 
     /// `a{sa{sv}}` as interfaces and their properties.

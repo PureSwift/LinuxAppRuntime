@@ -8,6 +8,7 @@ import LinuxBluetooth
 import LinuxCoreModel
 import LinuxDevice
 import LinuxDocuments
+import LinuxFonts
 import LinuxGraphics
 import LinuxLocation
 import LinuxMedia
@@ -40,12 +41,12 @@ public enum HostApp {
     /// Bluetooth, GL surfaces and web pages, which the player shows, the
     /// app's files, settings and model stores, AppRuntime's date and number
     /// formatting and its HTTP client over Swift Foundation, the device,
-    /// location, the user's documents, motion sensors, NFC tags, and media
-    /// players, whose pictures the player shows.
+    /// location, the user's documents, motion sensors, NFC tags, media
+    /// players, whose pictures the player shows, and fonts.
     public static let modules: [any HostModule.Type] = [
         DarwinUI.self, LinuxBluetooth.self, LinuxGraphics.self, LinuxWebKit.self, LinuxFiles.self, LinuxDefaults.self,
         LinuxModelStore.self, HostFormattingModule.self, HostNetworkingModule.self, LinuxDeviceModule.self, LinuxLocation.self,
-        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self,
+        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self, LinuxFonts.self,
     ]
 
     /// Points AppRuntime's modules at this host: networking's callbacks,
