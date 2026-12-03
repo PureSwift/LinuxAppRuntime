@@ -28,11 +28,11 @@ jobs:
       WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: 1
     steps:
       - uses: actions/checkout@v4
-      - name: Install Cairo, FreeType, fontconfig and Wayland for Cacao, Mesa for GL, WPE WebKit, and GStreamer
+      - name: Install Cairo, FreeType, fontconfig and Wayland for Cacao, HarfBuzz for fonts, Mesa for GL, WPE WebKit, and GStreamer
         run: |
           apt-get update
           apt-get install -y --no-install-recommends cmake ninja-build git libcairo2-dev libfreetype-dev \
-            libfontconfig-dev libwayland-dev wayland-protocols fonts-dejavu-core \
+            libfontconfig-dev libharfbuzz-dev libwayland-dev wayland-protocols fonts-dejavu-core \
             libegl1 libegl-mesa0 libgles-dev libgl1-mesa-dri \
             libwpewebkit-2.0-1 libwpebackend-fdo-1.0-1 libwayland-server0 \
             libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
