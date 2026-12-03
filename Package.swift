@@ -93,9 +93,9 @@ let package = Package(
         cacao,
         webKit,
         // D-Bus, in Swift without libdbus, which Bluetooth talks to BlueZ
-        // over, and Location to GeoClue. 0.3.1 is the release Cacao needs,
-        // with the StatusNotifier service.
-        .package(url: "https://github.com/PureSwift/DBus.git", from: "0.3.1"),
+        // over, and Location to GeoClue through its generated GeoClue2
+        // client, which 0.3.2 adds. Cacao needs 0.3.1's StatusNotifier.
+        .package(url: "https://github.com/PureSwift/DBus.git", from: "0.3.2"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
         // SHA-256, for bundles' CodeResources.
         .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0"..<"5.0.0"),
@@ -219,7 +219,8 @@ let package = Package(
         // GeoClue 2 on the system bus.
         .target(
             name: "LinuxLocation",
-            dependencies: ["LinuxHost", "LinuxDBus", runtime("DynamicLocation"), runtime("DynamicRuntime"), .product(name: "DBus", package: "DBus")],
+            dependencies: ["LinuxHost", "LinuxDBus", runtime("DynamicLocation"), runtime("DynamicRuntime"), .product(name: "DBus", package: "DBus"),
+                           .product(name: "GeoClue2", package: "DBus")],
             swiftSettings: host
         ),
 
