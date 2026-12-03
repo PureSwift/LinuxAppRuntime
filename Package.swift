@@ -218,11 +218,12 @@ let package = Package(
 
         // MARK: - Location
 
-        // GeoClue 2 on the system bus.
+        // GeoClue 2, and iio-sensor-proxy's compass, on the system bus.
         .target(
             name: "LinuxLocation",
             dependencies: ["LinuxHost", "LinuxDBus", runtime("DynamicLocation"), runtime("DynamicRuntime"), .product(name: "DBus", package: "DBus"),
-                           .product(name: "GeoClue2", package: "DBus")],
+                           .product(name: "GeoClue2", package: "DBus"),
+                           .product(name: "SensorProxy", package: "DBus")],
             swiftSettings: host
         ),
 
