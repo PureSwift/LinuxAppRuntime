@@ -437,16 +437,19 @@ asked of D-Bus:
 | `vendorIdentifier` | A random UUID kept per vendor (the identifier without its last component) in `$XDG_DATA_HOME/linux-app/vendors`, or the container's `Vendors` |
 | Memory, processors, uptime | `ProcessInfo`, and `CLOCK_BOOTTIME` |
 | Battery | The machine's batteries in `/sys/class/power_supply` (not a mouse's: `scope` `Device`), their energy or charge together, and their `status` with the mains supply's `online` |
-| Low power mode | `/sys/firmware/acpi/platform_profile` at `low-power`, which power-profiles-daemon's power saver sets |
+| Low power mode | power-profiles-daemon's `ActiveProfile` at `power-saver` (`org.freedesktop.UPower.PowerProfiles`, on the system bus); until it answers, or without it, `/sys/firmware/acpi/platform_profile` at `low-power` |
 | Thermal state | The hottest thermal zone against its own trip points: past `critical` or `hot`, critical; past `passive`, serious; within 10 °C of it, fair |
 
 - **Changes** are found by reading again every 5 seconds while the app has a
   delegate, and told once each: battery level and state while battery
-  monitoring is on, low power and thermal state always.
+  monitoring is on, low power and thermal state always. A new
+  power-profiles-daemon profile, from its `PropertiesChanged`, is told at
+  once.
 - **Firmware placeholders** in DMI ("To be filled by O.E.M.", "Default
   string") count as nothing.
 - **Orientation and proximity** are iio-sensor-proxy's
-  (`net.hadess.SensorProxy`, on the system bus). Enabling orientation
+  (`net.hadess.SensorProxy`, on the system bus, through PureSwift/DBus's
+  generated `SensorProxy` client). Enabling orientation
   claims its accelerometer, if it has one, and `AccelerometerOrientation`
   is the orientation: `normal` portrait (the device's natural
   orientation), `bottom-up` upside down, `left-up` (the top to the right)
