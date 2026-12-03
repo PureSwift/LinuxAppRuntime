@@ -108,18 +108,27 @@ public final class LinuxLocationFix: Location {
     public func isSimulated() -> Int32 { -1 }
 }
 
-/// The `Heading` contract. Linux has no compass service, so the manager
-/// never makes one (`isHeadingAvailable()` is `false`); it's registered so
-/// the contract resolves.
+/// The `Heading` contract: iio-sensor-proxy's compass heading, from
+/// magnetic north. True north needs the magnetic declination, which isn't
+/// worked out, so the true heading is unknown. The proxy doesn't say how
+/// accurate the compass is, and a device's compass calibrates itself, so
+/// the accuracy is 0: valid, with no deviation known.
 public final class LinuxHeading: Heading {
 
-    public init() { }
+    let magnetic: Double
 
-    public func magneticHeading() -> Double { -1 }
+    let milliseconds: Int64
+
+    public init(magneticHeading: Double = -1, milliseconds: Int64 = 0) {
+        self.magnetic = magneticHeading
+        self.milliseconds = milliseconds
+    }
+
+    public func magneticHeading() -> Double { magnetic }
 
     public func trueHeading() -> Double { -1 }
 
-    public func headingAccuracy() -> Double { -1 }
+    public func headingAccuracy() -> Double { magnetic < 0 ? -1 : 0 }
 
-    public func timestamp() -> Int64 { 0 }
+    public func timestamp() -> Int64 { milliseconds }
 }
