@@ -73,13 +73,13 @@ added to its database between launches:
 ## Building
 
 Swift 6.4.2 (`.swift-version`) on Debian 13; SDL 3.4, Cairo, FreeType,
-fontconfig and Wayland for Cacao; EGL and GLES 2.0, which GL surfaces load
+fontconfig and Wayland for Cacao; HarfBuzz for fonts; EGL and GLES 2.0, which GL surfaces load
 at run time and apps that draw link (Mesa's draw without a GPU); WPE
 WebKit, which web views load at run time; and GStreamer, with its base and
 good plugins and libav's decoders, which media players load at run time:
 
 ```sh
-apt-get install cmake ninja-build git libcairo2-dev libfreetype-dev libfontconfig-dev \
+apt-get install cmake ninja-build git libcairo2-dev libfreetype-dev libfontconfig-dev libharfbuzz-dev \
     libwayland-dev wayland-protocols fonts-dejavu-core \
     libegl1 libegl-mesa0 libgles-dev libgl1-mesa-dri \
     libwpewebkit-2.0-1 libwpebackend-fdo-1.0-1 libwayland-server0 \
