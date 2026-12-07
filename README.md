@@ -49,6 +49,13 @@ added to its database between launches:
 
 ![ExampleModel on Linux](Documentation/ExampleModel.png)
 
+`ExampleSprites`, AppRuntime's sprite game, plays in a `GLSurface`: its
+baked sprites, tile map and fonts load from the bundle, rocks fall under its
+physics, and the score counts them. Here after 30 seconds; it ran for five
+minutes the same way, headless:
+
+![ExampleSprites on Linux](Documentation/ExampleSprites.png)
+
 ## Modules
 
 | Module | |
