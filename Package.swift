@@ -83,6 +83,7 @@ let package = Package(
         .library(name: "LinuxMotion", targets: ["LinuxMotion"]),
         .library(name: "LinuxNFC", targets: ["LinuxNFC"]),
         .library(name: "LinuxMedia", targets: ["LinuxMedia"]),
+        .library(name: "LinuxAudio", targets: ["LinuxAudio"]),
         .library(name: "LinuxFonts", targets: ["LinuxFonts"]),
         .library(name: "LinuxHostApp", targets: ["LinuxHostApp"]),
         .executable(name: "linux-app-host", targets: ["LinuxAppHost"]),
@@ -257,6 +258,16 @@ let package = Package(
             swiftSettings: host
         ),
 
+        // MARK: - Audio
+
+        // SDL3's audio to mix and GStreamer to decode, both opened at run time.
+        .target(
+            name: "LinuxAudio",
+            dependencies: ["LinuxHost", runtime("DynamicAudio"), runtime("DynamicRuntime"), runtime("RuntimeAudio"), runtime("RuntimeHost"),
+                           runtime("RuntimeCore"), runtime("RuntimeNative")],
+            swiftSettings: host
+        ),
+
         // MARK: - Fonts
 
         // The platform's fonts, for a guest that draws text itself.
@@ -278,7 +289,7 @@ let package = Package(
         .target(name: "CLinuxHost"),
         .target(
             name: "LinuxHostApp",
-            dependencies: ["LinuxHost", "LinuxUI", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", "LinuxFonts", "CLinuxHost", runtime("CRuntime"), runtime("RuntimeFormatting"), runtime("RuntimeNetworking"),
+            dependencies: ["LinuxHost", "LinuxUI", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", "LinuxAudio", "LinuxFonts", "CLinuxHost", runtime("CRuntime"), runtime("RuntimeFormatting"), runtime("RuntimeNetworking"),
                            runtime("DynamicGraphics"), .product(name: "CacaoSDL", package: "Cacao")],
             swiftSettings: host
         ),
@@ -302,7 +313,7 @@ let package = Package(
         // doesn't build Cacao.
         .target(
             name: "LinuxPackager",
-            dependencies: ["LinuxHost", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", "LinuxFonts", runtime("RuntimeFormatting"), runtime("RuntimeNetworking"), runtime("DynamicUI"),
+            dependencies: ["LinuxHost", "LinuxBluetooth", "LinuxGraphics", "LinuxWebKit", "LinuxCoreModel", "LinuxDevice", "LinuxLocation", "LinuxDocuments", "LinuxMotion", "LinuxNFC", "LinuxMedia", "LinuxAudio", "LinuxFonts", runtime("RuntimeFormatting"), runtime("RuntimeNetworking"), runtime("DynamicUI"),
                            .product(name: "Crypto", package: "swift-crypto")]
         ),
         .executableTarget(
@@ -338,6 +349,9 @@ let package = Package(
         .testTarget(name: "LinuxDocumentsTests", dependencies: ["LinuxDocuments", "LinuxDBus", runtime("DynamicDocuments"), runtime("RuntimeDocuments"),
                                                             runtime("DynamicFiles"), runtime("RuntimeHost"), runtime("RuntimeNative"),
                                                             .product(name: "DBus", package: "DBus")],
+                    swiftSettings: host),
+        .testTarget(name: "LinuxAudioTests", dependencies: ["LinuxAudio", "LinuxHost", runtime("DynamicAudio"), runtime("DynamicFiles"), runtime("DynamicRuntime"),
+                                                         runtime("RuntimeAudio"), runtime("RuntimeHost"), runtime("RuntimeNative")],
                     swiftSettings: host),
         .testTarget(name: "LinuxMediaTests", dependencies: ["LinuxMedia", runtime("DynamicMedia"), runtime("RuntimeMedia"), runtime("RuntimeHost")],
                     swiftSettings: host),
