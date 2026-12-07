@@ -106,6 +106,7 @@ runs it in the runner as it is.
 - **Flatpak and AppImage.** A Flatpak manifest carries the capabilities as
   sandbox permissions (`bluetooth` → `--system-talk-name=org.bluez`,
   `location` → `--system-talk-name=org.freedesktop.GeoClue2`, `network` →
-  `--share=network`).
+  `--share=network`, `audio` → `--socket=pulseaudio`, which PipeWire also
+  serves).
 - **A read-only image** per app (squashfs), as AppRuntime's launcher
   mounts them (§7.8 there).
