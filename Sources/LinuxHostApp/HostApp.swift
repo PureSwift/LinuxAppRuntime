@@ -4,6 +4,7 @@ import CLinuxHost
 import CacaoSDL
 import DynamicGraphics
 import Foundation
+import LinuxAudio
 import LinuxBluetooth
 import LinuxCoreModel
 import LinuxDevice
@@ -46,7 +47,7 @@ public enum HostApp {
     public static let modules: [any HostModule.Type] = [
         DarwinUI.self, LinuxBluetooth.self, LinuxGraphics.self, LinuxWebKit.self, LinuxFiles.self, LinuxDefaults.self,
         LinuxModelStore.self, HostFormattingModule.self, HostNetworkingModule.self, LinuxDeviceModule.self, LinuxLocation.self,
-        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self, LinuxFonts.self,
+        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self, LinuxAudio.self, LinuxFonts.self,
     ]
 
     /// Points AppRuntime's modules at this host: networking's callbacks,
