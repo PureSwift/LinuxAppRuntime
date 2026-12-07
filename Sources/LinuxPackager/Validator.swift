@@ -1,5 +1,6 @@
 import DynamicRuntime
 import Foundation
+import LinuxAudio
 import LinuxBluetooth
 import LinuxCoreModel
 import LinuxDevice
@@ -27,7 +28,7 @@ public enum HostContracts {
     nonisolated(unsafe) public static let modules: [any HostModule.Type] = [
         PlayerContracts.self, LinuxBluetooth.self, LinuxGraphics.self, LinuxWebKit.self, LinuxFiles.self, LinuxDefaults.self,
         LinuxModelStore.self, HostFormattingModule.self, HostNetworkingModule.self, LinuxDeviceModule.self, LinuxLocation.self,
-        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self, LinuxFonts.self,
+        LinuxDocuments.self, LinuxMotion.self, LinuxNFC.self, LinuxMedia.self, LinuxAudio.self, LinuxFonts.self,
     ]
 
     public static var provided: [String: ContractDescriptor] {
