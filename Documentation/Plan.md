@@ -106,6 +106,7 @@ timers for `schedule`.
 | `LinuxMotion` | `MotionManager` and `Altimeter` over the kernel's IIO sensors in sysfs, and an unavailable `Pedometer` and `ActivityRecognizer` (§13) |
 | `LinuxNFC` | `NFCReader`, `NFCTag`, `NDEFMessage` and `NDEFRecord` over neard (§14) |
 | `LinuxMedia` | `MediaPlayback` over GStreamer's `playbin`, loaded at run time; the player's `VideoPlayer` view shows its pictures (§15) |
+| `LinuxAudio` | `AudioOutput`, its sounds, voices and streams: SDL3's audio mixes, GStreamer decodes, both loaded at run time (§15.1) |
 | `LinuxHostApp` | `main`: reads the app's keys, starts the host, and runs Cacao's SDL loop with one window showing the guest's first renderer |
 | `LinuxPackager`, `linux-app` | The packager (§17, [Packager.md](Packager.md)) |
 
@@ -777,6 +778,58 @@ gives it a player per `MediaPlayback`, `GStreamerEngine`.
     through a real sound server. The view has been laid out, not looked
     at: no app here shows a video yet.
 
+### 15.1 Game sound
+
+`LinuxAudio` is the audio contracts (AppRuntime's `Audio.md`): many short
+sounds at once, each with its own volume, pan and rate, and streams of
+samples the app makes. The contract is AppRuntime's `HostAudioOutput`,
+which finds each file, decodes off the main loop, holds voices until they
+end and keeps to the voice limit; this module gives it SDL3's audio to mix
+and GStreamer to decode.
+
+- **Loaded at run time.** `libSDL3.so.0` and GStreamer are opened when an
+  output is first made, locally, as `LinuxMedia` opens GStreamer; each
+  module keeps its own bindings. `SDL_InitSubSystem(SDL_INIT_AUDIO)` is
+  counted, so it doesn't disturb Cacao's SDL. Without either library, or
+  without a driver that opens, every output is `unavailable`. The
+  development image's SDL3 has no sound-server backends, only SDL's
+  `disk` and `dummy` drivers, which the tests use; a desktop's SDL3 has
+  PipeWire, PulseAudio and ALSA.
+- **Decoding** is a pipeline per sound: `filesrc ! decodebin !
+  audioconvert ! audioresample` to an `appsink` of interleaved 32-bit float
+  at 48 kHz, one or two channels. Bytes are written to a temporary file
+  first, so `decodebin` finds their format from the bytes themselves. A
+  sound is pulled whole to the end, off the main loop; a streaming sound
+  keeps only its file, its channels and duration, and each of its voices
+  opens a pipeline of its own as it plays. What doesn't preroll is
+  `unsupportedFormat`.
+- **An output** is a logical SDL device on the default playback device;
+  SDL mixes everything bound to it on its own thread, and its gain is the
+  output's volume. **A voice** is an `SDL_AudioStream` of stereo float
+  bound to it: its gain is the voice's volume and its frequency ratio the
+  rate. The pan is applied as samples are put: equal power for a mono
+  sound, balance for a stereo one, so a change is heard within a tenth of
+  a second. Pausing unbinds the stream and keeps what's queued.
+- **Fed from the main loop.** Every 10 ms, while an output has voices or
+  streams, the main loop keeps each voice a tenth of a second ahead,
+  loops it by starting over (a streaming sound by opening its pipeline
+  again), and ends it once SDL has taken the last of it, which is when
+  the guest hears `didFinish`. No SDL thread calls into the host.
+- **A stream** is an `SDL_AudioStream` from its signed 16-bit format to
+  the device's, which SDL resamples; it holds a fifth of a second, and
+  asks the guest for more once it's below half.
+- **`audio`**: an app that doesn't declare it has no sound: its outputs
+  are `unavailable`. Nothing asks the user.
+- **Not yet**:
+  - Interruptions: the sound server doesn't tell a client, so the state
+    is `running` or `unavailable`. `mixesWithOthers` does nothing: the
+    server always mixes.
+  - A device that goes away: SDL moves the default device's streams to
+    the new default by itself, but an output whose device fails stays
+    silent.
+  - Nothing has been heard through a real sound server: the tests read
+    back what the `disk` driver writes.
+
 ## 16. Testing
 
 - `LinuxUI`: DarwinUI's tests, on Cacao (§5).
@@ -872,6 +925,15 @@ gives it a player per `MediaPlayback`, `GStreamerEngine`.
   contract has them. `VideoPlayer` nodes lay out in `LinuxUI`'s tests,
   with and without controls. The packager accepts the contracts with
   `audio`.
+- `LinuxAudio`: `HostAudioOutput` called as a guest calls it (the host
+  links AppRuntime without the guest's exports), with SDL's `disk`
+  driver writing the mix to a file at 48 kHz stereo float, which the tests
+  read back: a WAV decoded, bytes that aren't sound, a missing file; a
+  centred mono sound in both ears, panned to each side, the voice's and
+  the output's volume, loops, the rate, a voice that loops until stopped,
+  and pausing, from the levels and lengths of what was written; a
+  streaming sound from its file, looped; a stream played and asking for
+  more; no sound without `audio`.
 - End to end: AppRuntime's `ExampleUI`, `ExampleGL` and `ExampleModel`
   bundles, their `linux-arm64` `libapp.so` loaded by `linux-app-host` and
   run headless with SDL's `offscreen` driver, each first frame saved with
@@ -896,7 +958,8 @@ gives it a player per `MediaPlayback`, `GStreamerEngine`.
    `RuntimeFormatting` and `RuntimeNetworking` (§3), and so are the
    device (§10), location (§11), over GeoClue2, documents (§12), over
    the desktop portal, motion (§13), over IIO, NFC (§14), over neard,
-   and media (§15), over GStreamer.
+   media (§15), over GStreamer, and game sound (§15.1), over SDL3's
+   audio.
 4. **Player**: what DarwinUI and Cacao add: Cacao's AT-SPI bridge, input
    replay for end-to-end tests.
 
