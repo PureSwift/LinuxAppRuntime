@@ -145,11 +145,16 @@ import Testing
 
     @Test func prefixes() {
         #expect(InstalledApps.prefixes(environment: ["HOME": "/home/ada"], runner: "/opt/rt/bin/linux-app-host")
-                == ["/home/ada/.local", "/opt/rt", "/usr/local", "/usr"])
+                == ["/home/ada/.local", "/opt/rt", "/usr/local", "/var", "/usr"])
         #expect(InstalledApps.prefixes(environment: ["HOME": "/home/ada"], runner: "/usr/bin/linux-app-host")
-                == ["/home/ada/.local", "/usr", "/usr/local"])
+                == ["/home/ada/.local", "/usr", "/usr/local", "/var"])
         #expect(InstalledApps.prefixes(environment: ["LINUXAPPRUNTIME_PREFIXES": "/a:/b", "HOME": "/home/ada"], runner: nil) == ["/a", "/b"])
         #expect(InstalledApps.bundle(identifier: "org.example.App", prefix: "/usr") == "/usr/lib/linux-app/org.example.App.app")
+        #expect(InstalledApps.bundle(identifier: "org.example.App", prefix: InstalledApps.systemPrefix) == "/var/lib/linux-app/org.example.App.app")
+        #expect(InstalledApps.dataDirectory(prefix: "/home/ada/.local") == "/home/ada/.local/share")
+        #expect(InstalledApps.dataDirectory(prefix: "/usr") == "/usr/share")
+        #expect(InstalledApps.dataDirectory(prefix: "/var") == "/var/lib/linux-app/exports/share")
+        #expect(InstalledApps.dataDirectory(prefix: "/var/") == "/var/lib/linux-app/exports/share")
         #expect(InstalledApps.isIdentifier("org.example.App"))
         #expect(!InstalledApps.isIdentifier("nodots") && !InstalledApps.isIdentifier("../x.y") && !InstalledApps.isIdentifier("a..b"))
     }
