@@ -145,14 +145,16 @@ and install apps for it:
 `install` copies the bundle, thinned to `Info.plist`, `resources/`, the
 icon, its signature and this machine's `libapp.so`, to
 `~/.local/lib/linux-app/<id>.app`, and writes a desktop entry that starts
-the runner with the app's identifier. `package` writes the same tree
+the runner with the app's identifier; `--system` installs it for every user
+in `/var/lib/linux-app`, with its desktop entry in
+`/var/lib/linux-app/exports/share`. `package` writes the same tree
 elsewhere for a distribution's package, and `--archive` a tarball of it;
 `run` checks a bundle and runs it as it is. The runner takes:
 
 | Argument | |
 |---|---|
 | `App.app` or `--bundle App.app` | A bundle |
-| An identifier | An installed app, found in `~/.local`, the runner's prefix, `/usr/local` or `/usr` (`LINUXAPPRUNTIME_PREFIXES`) |
+| An identifier | An installed app, found in `~/.local`, the runner's prefix, `/usr/local`, `/var` or `/usr` (`LINUXAPPRUNTIME_PREFIXES`) |
 | `--open URL`, or a URL after the app | A URL for the app to open |
 
 It checks the app's ABI and contracts at every launch, and its `libapp.so`

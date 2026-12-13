@@ -17,7 +17,7 @@ ABI is what stays put.
 ```sh
 linux-app validate App.app [--target linux-arm64]
 linux-app package  App.app [--target …] [--output DIR] [--archive]
-linux-app install  App.app [--prefix ~/.local] [--runner PATH]
+linux-app install  App.app [--prefix ~/.local | --system] [--runner PATH]
 linux-app run      App.app [--runner PATH] [-- URL]
 ```
 
@@ -94,6 +94,15 @@ its windows: the host
 sets SDL's app metadata, so the window's Wayland app ID and X11 class are
 the identifier, which `StartupWMClass` repeats. `install` refreshes the
 desktop database when `update-desktop-database` is there.
+
+`--system` installs for every user, with the prefix `/var`: the app is in
+`/var/lib/linux-app`, which stays writable where `/usr` is a read-only
+system image. Its desktop entry and icon go in
+`/var/lib/linux-app/exports/share`, not a `/var/share` nothing reads, as
+Flatpak keeps its system apps' in `/var/lib/flatpak/exports/share`; the
+session adds that directory to `XDG_DATA_DIRS` for launchers to find them.
+The runner looks in `/var` after `/usr/local` and before `/usr`, so an app
+installed this way is found before the system image's copy of it.
 
 `package` writes the same tree to `--output` (default
 `.build/linux-app/<identifier>/<target>`) for a distribution's package,

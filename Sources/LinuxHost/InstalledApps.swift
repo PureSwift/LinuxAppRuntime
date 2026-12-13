@@ -14,10 +14,28 @@ public enum InstalledApps {
         prefix + "/" + directory + "/" + identifier + ".app"
     }
 
+    /// The prefix of apps installed for every user while the system runs
+    /// (`linux-app install --system`): `/var/lib/linux-app`, which stays
+    /// writable where `/usr` is the system image's, read-only.
+    public static let systemPrefix = "/var"
+
+    /// Where an install under `prefix` puts its desktop entry and icon:
+    /// `<prefix>/share`, but under `/var` the apps' own
+    /// `/var/lib/linux-app/exports/share`, as Flatpak keeps its system
+    /// apps', for the session to add to `XDG_DATA_DIRS`.
+    public static func dataDirectory(prefix: String) -> String {
+        let prefix = prefix.count > 1 && prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
+        if prefix == systemPrefix {
+            return prefix + "/" + directory + "/exports/share"
+        }
+        return prefix + "/share"
+    }
+
     /// The prefixes searched, in order: `LINUXAPPRUNTIME_PREFIXES` (a
     /// colon-separated list) if it's set; otherwise the user's
     /// (`~/.local`), the runner's own (`<prefix>/bin/linux-app-host`), then
-    /// `/usr/local` and `/usr`.
+    /// `/usr/local`, `/var` (`systemPrefix`) and `/usr`. An app installed
+    /// while the system runs is found before the system image's copy.
     public static func prefixes(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         runner: String? = runnerPath()
@@ -35,7 +53,7 @@ public enum InstalledApps {
                 prefixes.append((bin as NSString).deletingLastPathComponent)
             }
         }
-        for prefix in ["/usr/local", "/usr"] where !prefixes.contains(prefix) {
+        for prefix in ["/usr/local", systemPrefix, "/usr"] where !prefixes.contains(prefix) {
             prefixes.append(prefix)
         }
         return prefixes
