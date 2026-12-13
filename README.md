@@ -147,7 +147,7 @@ icon, its signature and this machine's `libapp.so`, to
 `~/.local/lib/linux-app/<id>.app`, and writes a desktop entry that starts
 the runner with the app's identifier; `--system` installs it for every user
 in `/var/lib/linux-app`, with its desktop entry in
-`/var/lib/linux-app/exports/share`. `package` writes the same tree
+`/var/lib/linux-app/.exports/share`. `package` writes the same tree
 elsewhere for a distribution's package, and `--archive` a tarball of it;
 `run` checks a bundle and runs it as it is. The runner takes:
 
