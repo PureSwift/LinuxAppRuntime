@@ -259,11 +259,32 @@ import Testing
         #expect(InstalledApps.find(identifier: "../etc", prefixes: [prefix.path]) == nil)
     }
 
+    @Test func replacesAShortcutAndNotWhatItNames() throws {
+        let fixture = try Fixture()
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent("shortcut-\(UUID().uuidString)")
+        // The system image's copy, and the folder of apps with a shortcut to it.
+        let system = base.appendingPathComponent("usr/lib/linux-app/org.example.Demo.app")
+        try files.createDirectory(at: system, withIntermediateDirectories: true)
+        try Data("image".utf8).write(to: system.appendingPathComponent("Info.plist"))
+        let prefix = base.appendingPathComponent("var")
+        let shortcut = URL(fileURLWithPath: InstalledApps.bundle(identifier: "org.example.Demo", prefix: prefix.path))
+        try files.createDirectory(at: shortcut.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try files.createSymbolicLink(at: shortcut, withDestinationURL: system)
+
+        let result = try packager(fixture).install(prefix: prefix, runner: URL(fileURLWithPath: "/usr/bin/linux-app-host"))
+        #expect(result.bundle.path == shortcut.path)
+        #expect((try? files.destinationOfSymbolicLink(atPath: shortcut.path)) == nil, "the installed copy, not a link")
+        #expect(files.fileExists(atPath: shortcut.appendingPathComponent("lib/linux-arm64/libapp.so").path))
+        #expect(try String(contentsOf: system.appendingPathComponent("Info.plist"), encoding: .utf8) == "image")
+        #expect(try files.contentsOfDirectory(atPath: system.path) == ["Info.plist"])
+    }
+
     @Test func installsForEveryUserUnderVar() {
         // Desktop entries and icons of /var/lib/linux-app's apps are in its
         // exports, not a /var/share nothing reads.
-        #expect(Packager.dataDirectory(URL(fileURLWithPath: Packager.systemPrefix)).path == "/var/lib/linux-app/exports/share")
-        #expect(Packager.dataDirectory(URL(fileURLWithPath: "/var/")).path == "/var/lib/linux-app/exports/share")
+        #expect(Packager.dataDirectory(URL(fileURLWithPath: Packager.systemPrefix)).path == "/var/lib/linux-app/.exports/share")
+        #expect(Packager.dataDirectory(URL(fileURLWithPath: "/var/")).path == "/var/lib/linux-app/.exports/share")
         #expect(Packager.dataDirectory(URL(fileURLWithPath: "/usr/local")).path == "/usr/local/share")
     }
 

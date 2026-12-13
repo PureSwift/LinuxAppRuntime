@@ -109,7 +109,7 @@ extension LinuxApp {
         static let configuration = CommandConfiguration(
             abstract: "Install the app for the user, to run in the installed runner. Nothing is built.",
             discussion: "With --system it's for every user, in /var/lib/linux-app, which is writable where /usr is "
-                + "a read-only system image; its desktop entry and icon go in /var/lib/linux-app/exports/share, "
+                + "a read-only system image; its desktop entry and icon go in /var/lib/linux-app/.exports/share, "
                 + "which the session adds to XDG_DATA_DIRS.")
 
         @OptionGroup var options: BundleOptions
