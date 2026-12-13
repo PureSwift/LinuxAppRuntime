@@ -140,6 +140,14 @@ public enum HostApp {
         }
         title = info.name
         MainActor.assumeIsolated {
+            // The windows' Wayland app ID and X11 class are the app's
+            // identifier, which its desktop entry's StartupWMClass repeats
+            // (`Packager.md` §4): the dock and menu bar match the window to
+            // the app's launcher, not to the runner's executable.
+            SDLHost.appIdentifier = info.identifier
+            // The menu bar's application menu and its Quit item are named
+            // for the process, which is the app and not the runner.
+            ProcessInfo.processInfo.processName = info.name
             SDLHost.run(HostScene())
         }
         exit(0)
