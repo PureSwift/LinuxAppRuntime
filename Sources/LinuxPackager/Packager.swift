@@ -66,11 +66,14 @@ public struct Packager {
     }
 
     /// Validates, and installs into `prefix` (`~/.local` by default), with
-    /// the desktop entry running `runner` by its absolute path.
+    /// the desktop entry running `runner` by its absolute path. Under
+    /// `/var` (`InstalledApps.systemPrefix`) the app is in
+    /// `/var/lib/linux-app`, and its desktop entry and icon in
+    /// `/var/lib/linux-app/exports/share`.
     public func install(prefix: URL, runner program: URL) throws(PackagerError) -> Result {
         let diagnostics = try checked()
         let installed = try assemble(into: prefix, runner: program.path)
-        let applications = prefix.appendingPathComponent("share/applications")
+        let applications = Self.dataDirectory(prefix).appendingPathComponent("applications")
         _ = try? runner.run(["update-desktop-database", applications.path], directory: nil, environment: [:])
         return Result(root: prefix, bundle: installed, archive: nil, diagnostics: diagnostics)
     }
@@ -86,6 +89,15 @@ public struct Packager {
 
     // MARK: The tree
 
+    /// The prefix of apps installed for every user: `/var`, so
+    /// `/var/lib/linux-app`.
+    public static let systemPrefix = InstalledApps.systemPrefix
+
+    /// Where desktop entries and icons go under `prefix`.
+    static func dataDirectory(_ prefix: URL) -> URL {
+        URL(fileURLWithPath: InstalledApps.dataDirectory(prefix: prefix.standardizedFileURL.path), isDirectory: true)
+    }
+
     /// What a thinned bundle keeps: everything the runner reads, and the
     /// signature, which still holds for every file kept.
     static let kept = ["Info.plist", "resources", "icon.png", "_CodeSignature"]
@@ -99,6 +111,9 @@ public struct Packager {
     /// share/applications/<identifier>.desktop
     /// share/icons/hicolor/256x256/apps/<identifier>.png
     /// ```
+    ///
+    /// Under `/var` the two in `share` are in
+    /// `lib/linux-app/exports/share` (`InstalledApps.dataDirectory`).
     func assemble(into root: URL, runner: String) throws(PackagerError) -> URL {
         let identifier = bundle.info.identifier
         let files = FileManager.default
@@ -113,7 +128,8 @@ public struct Packager {
             try? files.removeItem(at: app)
             try files.moveItem(at: staged, to: app)
 
-            let applications = root.appendingPathComponent("share/applications")
+            let share = Self.dataDirectory(root)
+            let applications = share.appendingPathComponent("applications")
             try files.createDirectory(at: applications, withIntermediateDirectories: true)
             var entry = DesktopEntry(identifier: identifier, name: bundle.displayName, exec: runner,
                                      arguments: [identifier], version: bundle.info.version)
@@ -121,7 +137,7 @@ public struct Packager {
             entry.mimeTypes = bundle.documentMimeTypes
             try entry.text.write(to: applications.appendingPathComponent("\(identifier).desktop"), atomically: true, encoding: .utf8)
 
-            let icons = root.appendingPathComponent("share/icons/hicolor/256x256/apps")
+            let icons = share.appendingPathComponent("icons/hicolor/256x256/apps")
             let icon = icons.appendingPathComponent("\(identifier).png")
             try? files.removeItem(at: icon)
             if let source = bundle.icon {
