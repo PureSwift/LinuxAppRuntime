@@ -98,9 +98,14 @@ desktop database when `update-desktop-database` is there.
 `--system` installs for every user, with the prefix `/var`: the app is in
 `/var/lib/linux-app`, which stays writable where `/usr` is a read-only
 system image. Its desktop entry and icon go in
-`/var/lib/linux-app/exports/share`, not a `/var/share` nothing reads, as
+`/var/lib/linux-app/.exports/share`, not a `/var/share` nothing reads, as
 Flatpak keeps its system apps' in `/var/lib/flatpak/exports/share`; the
 session adds that directory to `XDG_DATA_DIRS` for launchers to find them.
+It's hidden because the apps' directory can be a folder people browse: Swift
+Linux links `/var/lib/linux-app` to `/data/apps`, on its writable data
+partition, and puts there a shortcut, a link to `/usr/lib/linux-app/<id>.app`,
+for each app of the image's own. Installing an app that has a shortcut
+replaces the link with the installed copy and leaves the image's alone.
 The runner looks in `/var` after `/usr/local` and before `/usr`, so an app
 installed this way is found before the system image's copy of it.
 
