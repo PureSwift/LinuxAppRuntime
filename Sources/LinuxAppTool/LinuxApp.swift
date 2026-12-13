@@ -107,12 +107,24 @@ extension LinuxApp {
     struct Install: ParsableCommand {
 
         static let configuration = CommandConfiguration(
-            abstract: "Install the app for the user, to run in the installed runner. Nothing is built.")
+            abstract: "Install the app for the user, to run in the installed runner. Nothing is built.",
+            discussion: "With --system it's for every user, in /var/lib/linux-app, which is writable where /usr is "
+                + "a read-only system image; its desktop entry and icon go in /var/lib/linux-app/exports/share, "
+                + "which the session adds to XDG_DATA_DIRS.")
 
         @OptionGroup var options: BundleOptions
 
         @Option(help: "Where to install; ~/.local by default.")
         var prefix: String?
+
+        @Flag(help: "Install for every user, in /var/lib/linux-app: the prefix /var.")
+        var system = false
+
+        func validate() throws {
+            if system && prefix != nil {
+                throw ValidationError("--system and --prefix can't both be given.")
+            }
+        }
 
         @Option(help: "The runner the desktop entry starts; LINUXAPPRUNTIME_RUNNER, the one next to linux-app, or linux-app-host on PATH.")
         var runner: String?
@@ -120,7 +132,7 @@ extension LinuxApp {
         func run() throws {
             let packager = try options.packager()
             let program = try Runner.locate(runner)
-            let prefix = prefix.map { URL(fileURLWithPath: $0) }
+            let prefix = (system ? Packager.systemPrefix : prefix).map { URL(fileURLWithPath: $0) }
                 ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local")
             let result = try packager.install(prefix: prefix, runner: program)
             report(result.diagnostics)
