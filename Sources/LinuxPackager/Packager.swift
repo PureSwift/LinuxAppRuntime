@@ -69,7 +69,7 @@ public struct Packager {
     /// the desktop entry running `runner` by its absolute path. Under
     /// `/var` (`InstalledApps.systemPrefix`) the app is in
     /// `/var/lib/linux-app`, and its desktop entry and icon in
-    /// `/var/lib/linux-app/exports/share`.
+    /// `/var/lib/linux-app/.exports/share`.
     public func install(prefix: URL, runner program: URL) throws(PackagerError) -> Result {
         let diagnostics = try checked()
         let installed = try assemble(into: prefix, runner: program.path)
@@ -98,6 +98,19 @@ public struct Packager {
         URL(fileURLWithPath: InstalledApps.dataDirectory(prefix: prefix.standardizedFileURL.path), isDirectory: true)
     }
 
+    /// Removes an installed app's directory, or the link that stands for
+    /// it, never what the link names.
+    static func remove(_ app: URL) throws {
+        let files = FileManager.default
+        if (try? files.destinationOfSymbolicLink(atPath: app.path)) != nil {
+            guard unlink(app.path) == 0 else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: app.path])
+            }
+        } else if files.fileExists(atPath: app.path) {
+            try files.removeItem(at: app)
+        }
+    }
+
     /// What a thinned bundle keeps: everything the runner reads, and the
     /// signature, which still holds for every file kept.
     static let kept = ["Info.plist", "resources", "icon.png", "_CodeSignature"]
@@ -113,7 +126,12 @@ public struct Packager {
     /// ```
     ///
     /// Under `/var` the two in `share` are in
-    /// `lib/linux-app/exports/share` (`InstalledApps.dataDirectory`).
+    /// `lib/linux-app/.exports/share` (`InstalledApps.dataDirectory`).
+    ///
+    /// The app's directory may be a shortcut: a link to the system image's
+    /// copy (`/usr/lib/linux-app/<identifier>.app`), as a system that links
+    /// `/var/lib/linux-app` to a folder of apps makes for each of its own.
+    /// The new copy replaces the link, and the copy it named is left alone.
     func assemble(into root: URL, runner: String) throws(PackagerError) -> URL {
         let identifier = bundle.info.identifier
         let files = FileManager.default
@@ -125,7 +143,7 @@ public struct Packager {
             try? files.removeItem(at: staged)
             try files.createDirectory(at: staged, withIntermediateDirectories: true)
             try thin(into: staged)
-            try? files.removeItem(at: app)
+            try Self.remove(app)
             try files.moveItem(at: staged, to: app)
 
             let share = Self.dataDirectory(root)
