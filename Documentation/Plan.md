@@ -150,7 +150,8 @@ linux-app-host [--bundle] App.app | IDENTIFIER [[--open] URL]
 
 1. Find the app: a bundle's path, or an installed app's identifier, looked
    up as `<prefix>/lib/linux-app/<identifier>.app` in `~/.local`, the
-   runner's own prefix, `/usr/local` and `/usr` (`LINUXAPPRUNTIME_PREFIXES`
+   runner's own prefix, `/usr/local`, `/var` (so `/var/lib/linux-app`, for
+   apps installed for every user) and `/usr` (`LINUXAPPRUNTIME_PREFIXES`
    replaces the list). Without one, `LINUXAPPRUNTIME_BUNDLE`, or `App.app`
    next to the executable, as a PortMaster port has it.
 2. Name the process after the app (`PR_SET_NAME`, `CFBundleExecutable`),
