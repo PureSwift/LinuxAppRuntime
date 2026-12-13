@@ -259,6 +259,14 @@ import Testing
         #expect(InstalledApps.find(identifier: "../etc", prefixes: [prefix.path]) == nil)
     }
 
+    @Test func installsForEveryUserUnderVar() {
+        // Desktop entries and icons of /var/lib/linux-app's apps are in its
+        // exports, not a /var/share nothing reads.
+        #expect(Packager.dataDirectory(URL(fileURLWithPath: Packager.systemPrefix)).path == "/var/lib/linux-app/exports/share")
+        #expect(Packager.dataDirectory(URL(fileURLWithPath: "/var/")).path == "/var/lib/linux-app/exports/share")
+        #expect(Packager.dataDirectory(URL(fileURLWithPath: "/usr/local")).path == "/usr/local/share")
+    }
+
     @Test func refusesInvalidBundles() throws {
         let fixture = try Fixture(contracts: [("org.example.Missing", 1, "contract")])
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("refused-\(UUID().uuidString)")
