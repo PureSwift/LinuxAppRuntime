@@ -21,12 +21,14 @@ public enum InstalledApps {
 
     /// Where an install under `prefix` puts its desktop entry and icon:
     /// `<prefix>/share`, but under `/var` the apps' own
-    /// `/var/lib/linux-app/exports/share`, as Flatpak keeps its system
-    /// apps', for the session to add to `XDG_DATA_DIRS`.
+    /// `/var/lib/linux-app/.exports/share`, as Flatpak keeps its system
+    /// apps', for the session to add to `XDG_DATA_DIRS`. It's hidden: the
+    /// apps' directory is a folder people browse, such as `/data/apps`,
+    /// which a system image links `/var/lib/linux-app` to.
     public static func dataDirectory(prefix: String) -> String {
         let prefix = prefix.count > 1 && prefix.hasSuffix("/") ? String(prefix.dropLast()) : prefix
         if prefix == systemPrefix {
-            return prefix + "/" + directory + "/exports/share"
+            return prefix + "/" + directory + "/.exports/share"
         }
         return prefix + "/share"
     }
