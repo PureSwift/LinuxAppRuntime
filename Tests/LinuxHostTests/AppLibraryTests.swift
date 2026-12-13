@@ -153,8 +153,8 @@ import Testing
         #expect(InstalledApps.bundle(identifier: "org.example.App", prefix: InstalledApps.systemPrefix) == "/var/lib/linux-app/org.example.App.app")
         #expect(InstalledApps.dataDirectory(prefix: "/home/ada/.local") == "/home/ada/.local/share")
         #expect(InstalledApps.dataDirectory(prefix: "/usr") == "/usr/share")
-        #expect(InstalledApps.dataDirectory(prefix: "/var") == "/var/lib/linux-app/exports/share")
-        #expect(InstalledApps.dataDirectory(prefix: "/var/") == "/var/lib/linux-app/exports/share")
+        #expect(InstalledApps.dataDirectory(prefix: "/var") == "/var/lib/linux-app/.exports/share")
+        #expect(InstalledApps.dataDirectory(prefix: "/var/") == "/var/lib/linux-app/.exports/share")
         #expect(InstalledApps.isIdentifier("org.example.App"))
         #expect(!InstalledApps.isIdentifier("nodots") && !InstalledApps.isIdentifier("../x.y") && !InstalledApps.isIdentifier("a..b"))
     }
