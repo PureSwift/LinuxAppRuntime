@@ -116,6 +116,20 @@ checkouts instead, and `Scripts/docker.sh` mounts them.
 `Scripts/sync-darwinui.sh` updates the player from a DarwinAppRuntime
 checkout beside this one.
 
+For a system image, CMake builds the two programs, `linux-app-host` and
+`linux-app`, with the libraries they're made of linked in, against
+dependencies installed in the Swift resource directory as a system has its
+Swift libraries: AppRuntime's host runtime (its CMake build with
+`APPRUNTIME_BUILD_HOST`, and its macro plugins with
+`APPRUNTIME_BUILD_MACROS`), Cacao, PureSwift/WebKit, DBus, CoreModel,
+CoreModel-SQLite, SQLite, swift-freetype, swift-harfbuzz, FontConfig,
+swift-crypto and swift-argument-parser:
+
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build && cmake --install build
+```
+
 ## Packaging an app
 
 Build a universal bundle with a Linux slice with AppRuntime's `guest.py`
