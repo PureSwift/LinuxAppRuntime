@@ -1,0 +1,4 @@
+module CLinuxHost {
+    header "CLinuxHost.h"
+    export *
+}
